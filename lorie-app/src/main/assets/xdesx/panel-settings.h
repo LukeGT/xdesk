@@ -322,7 +322,7 @@ static void settings_contents(Panel *p) {
     LinuxControls *guest_controls=g_new0(LinuxControls,1);
     g_object_set_data_full(G_OBJECT(p->stack),"linux-controls",guest_controls,free_linux_controls);
     region_card(linux_page,guest_controls);
-    ssh_card(linux_page,guest_controls);
+    ssh_card(linux_page,guest_controls,p);
     g_signal_connect(s,"notify::visible-child-name",G_CALLBACK(linux_page_selected),NULL);
     update_ubuntu_controls(p);
     view=page(p,"power",T("性能与电源"));

@@ -195,29 +195,103 @@ static void public_key_row(GtkWidget *list,const char *key) {
     gtk_box_pack_start(GTK_BOX(list),row,FALSE,FALSE,0);
 }
 
-static void add_public_key(GtkWidget *button,gpointer unused) {
-    GtkWidget *dialog=gtk_dialog_new_with_buttons(T("添加 SSH 公钥"),GTK_WINDOW(gtk_widget_get_toplevel(button)),
+/* The guest validates the algorithm and key material before storing a key. */
+static gboolean public_key_line(const gchar *key) {
+    return strlen(key)<=6144 && g_regex_match_simple(
+        "^[^ \\t\\r\\n]+[ \\t]+[A-Za-z0-9+/=]{20,}(?:[ \\t]+[^\\r\\n]*)?\\z",key,0,0);
+}
+
+static void public_key_changed(GtkTextBuffer *buffer,GtkDialog *dialog) {
+    GtkTextIter begin,end;
+    gtk_text_buffer_get_bounds(buffer,&begin,&end);
+    g_autofree gchar *key=gtk_text_buffer_get_text(buffer,&begin,&end,FALSE);
+    g_strstrip(key);
+    gboolean valid=public_key_line(key);
+    GtkWidget *error=g_object_get_data(G_OBJECT(dialog),"key-error");
+    gtk_label_set_text(GTK_LABEL(error),T("请输入有效的单行 OpenSSH 公钥（最多 6144 字节）。"));
+    gtk_widget_set_visible(error,*key && !valid);
+    gtk_dialog_set_response_sensitive(dialog,GTK_RESPONSE_ACCEPT,valid);
+    g_object_set_data_full(G_OBJECT(dialog),"public-key",valid?g_steal_pointer(&key):NULL,g_free);
+}
+
+static gboolean submit_public_key(GtkTextView *editor,GdkEventKey *event,GtkDialog *dialog) {
+    if ((event->keyval!=GDK_KEY_Return && event->keyval!=GDK_KEY_KP_Enter) ||
+        !g_object_get_data(G_OBJECT(dialog),"public-key"))return FALSE;
+    if(!gtk_text_view_im_context_filter_keypress(editor,event))
+        gtk_dialog_response(dialog,GTK_RESPONSE_ACCEPT);
+    return TRUE;
+}
+
+static void paste_public_key(GtkButton *button,GtkTextView *editor) {
+    GtkClipboard *clipboard=gtk_widget_get_clipboard(GTK_WIDGET(editor),GDK_SELECTION_CLIPBOARD);
+    gtk_text_buffer_paste_clipboard(gtk_text_view_get_buffer(editor),clipboard,NULL,TRUE);
+    gtk_widget_grab_focus(GTK_WIDGET(editor));
+}
+
+static void add_public_key(GtkWidget *button,Panel *panel) {
+    GtkWidget *parent=gtk_widget_get_toplevel(button);
+    GtkWidget *dialog=gtk_dialog_new_with_buttons(T("添加 SSH 公钥"),GTK_WINDOW(parent),
         GTK_DIALOG_MODAL|GTK_DIALOG_DESTROY_WITH_PARENT,T("取消"),GTK_RESPONSE_CANCEL,T("添加"),GTK_RESPONSE_ACCEPT,NULL);
     gtk_widget_set_name(dialog,"xdesx-settings");
+    GdkRectangle area={0,0,gtk_widget_get_allocated_width(parent),gtk_widget_get_allocated_height(parent)};
+    GdkWindow *window=gtk_widget_get_window(parent);
+    GdkMonitor *monitor=window?gdk_display_get_monitor_at_window(gtk_widget_get_display(parent),window):NULL;
+    if(monitor)gdk_monitor_get_workarea(monitor,&area);
+    gint scale=panel->scale, gap=MAX(6,MIN(12*scale/100,area.height/30));
+    gtk_window_set_default_size(GTK_WINDOW(dialog),MAX(1,MIN(600*scale/100,area.width-2*gap)),
+                                MAX(1,MIN(340*scale/100,area.height-3*gap)));
+    gtk_window_set_position(GTK_WINDOW(dialog),GTK_WIN_POS_CENTER_ON_PARENT);
     GtkWidget *content=gtk_dialog_get_content_area(GTK_DIALOG(dialog));
-    gtk_container_set_border_width(GTK_CONTAINER(content),12);
-    GtkWidget *entry=gtk_entry_new(), *hint=notification_label(T("从另一台设备复制一行 OpenSSH 公钥。"));
-    gtk_entry_set_placeholder_text(GTK_ENTRY(entry),"ssh-ed25519 AAAA…");
-    gtk_entry_set_width_chars(GTK_ENTRY(entry),36);
-    gtk_container_add(GTK_CONTAINER(content),entry);
-    gtk_container_add(GTK_CONTAINER(content),hint);
+    gtk_container_set_border_width(GTK_CONTAINER(content),2*gap);
+    gtk_box_set_spacing(GTK_BOX(content),gap);
+
+    GtkWidget *tools=gtk_box_new(GTK_ORIENTATION_HORIZONTAL,gap);
+    GtkWidget *label=notification_label(T("OpenSSH 公钥"));
+    gtk_style_context_add_class(gtk_widget_get_style_context(label),"card-title");
+    gtk_box_pack_start(GTK_BOX(tools),label,TRUE,TRUE,0);
+    GtkWidget *paste=gtk_button_new_with_label(T("粘贴"));
+    gtk_box_pack_end(GTK_BOX(tools),paste,FALSE,FALSE,0);
+    gtk_box_pack_start(GTK_BOX(content),tools,FALSE,FALSE,0);
+
+    GtkWidget *scroll=gtk_scrolled_window_new(NULL,NULL);
+    gtk_widget_set_name(scroll,"ssh-key-scroll");
+    gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(scroll),GTK_POLICY_NEVER,GTK_POLICY_AUTOMATIC);
+    gtk_scrolled_window_set_min_content_height(GTK_SCROLLED_WINDOW(scroll),MIN(60*scale/100,MAX(1,area.height/6)));
+    GtkWidget *entry=gtk_text_view_new();
+    gtk_widget_set_name(entry,"ssh-key-editor");
+    gtk_text_view_set_monospace(GTK_TEXT_VIEW(entry),TRUE);
+    gtk_text_view_set_wrap_mode(GTK_TEXT_VIEW(entry),GTK_WRAP_CHAR);
+    gtk_text_view_set_accepts_tab(GTK_TEXT_VIEW(entry),FALSE);
+    gtk_text_view_set_left_margin(GTK_TEXT_VIEW(entry),gap);
+    gtk_text_view_set_right_margin(GTK_TEXT_VIEW(entry),gap);
+    gtk_text_view_set_top_margin(GTK_TEXT_VIEW(entry),gap);
+    gtk_text_view_set_bottom_margin(GTK_TEXT_VIEW(entry),gap);
+    gtk_label_set_mnemonic_widget(GTK_LABEL(label),entry);
+    gtk_container_add(GTK_CONTAINER(scroll),entry);
+    gtk_box_pack_start(GTK_BOX(content),scroll,TRUE,TRUE,0);
+    g_signal_connect(paste,"clicked",G_CALLBACK(paste_public_key),entry);
+    g_signal_connect_object(entry,"key-press-event",G_CALLBACK(submit_public_key),dialog,0);
+
+    GtkWidget *hint=notification_label(T("从另一台设备复制一行 OpenSSH 公钥。"));
+    gtk_box_pack_start(GTK_BOX(content),hint,FALSE,FALSE,0);
+    GtkWidget *error=notification_label("");
+    gtk_widget_set_no_show_all(error,TRUE);
+    gtk_style_context_add_class(gtk_widget_get_style_context(error),GTK_STYLE_CLASS_ERROR);
+    gtk_box_pack_start(GTK_BOX(content),error,FALSE,FALSE,0);
+    g_object_set_data(G_OBJECT(dialog),"key-error",error);
+    GtkTextBuffer *buffer=gtk_text_view_get_buffer(GTK_TEXT_VIEW(entry));
+    g_signal_connect_object(buffer,"changed",G_CALLBACK(public_key_changed),dialog,0);
+    gtk_dialog_set_response_sensitive(GTK_DIALOG(dialog),GTK_RESPONSE_ACCEPT,FALSE);
     gtk_widget_show_all(content);
+    gtk_window_set_focus(GTK_WINDOW(dialog),entry);
     while(gtk_dialog_run(GTK_DIALOG(dialog))==GTK_RESPONSE_ACCEPT){
-        g_autofree gchar *key=g_strdup(gtk_entry_get_text(GTK_ENTRY(entry)));
-        g_strstrip(key);
-        if(strlen(key)>6144 || !g_regex_match_simple("^(ssh-(ed25519|rsa)|ecdsa-sha2-nistp(256|384|521)|sk-(ssh-ed25519|ecdsa-sha2-nistp256)@openssh\\.com) [A-Za-z0-9+/=]{20,}( [^\\r\\n]*)?\\z",key,0,0)){
-            gtk_label_set_text(GTK_LABEL(hint),T("请输入有效的单行 OpenSSH 公钥（最多 6144 字节）。"));
-            continue;
-        }
+        const char *key=g_object_get_data(G_OBJECT(dialog),"public-key");
+        if(!key)continue;
         g_autofree gchar *encoded=g_base64_encode((const guchar*)key,strlen(key));
         g_autofree gchar *op=g_strconcat("linux-ssh-add-",encoded,NULL);
         if(action(op))break;
-        gtk_label_set_text(GTK_LABEL(hint),T("无法连接到桌面服务。"));
+        gtk_label_set_text(GTK_LABEL(error),T("无法连接到桌面服务。"));
+        gtk_widget_show(error);
     }
     gtk_widget_destroy(dialog);
 }
@@ -289,7 +363,7 @@ static void load_ssh(LinuxControls *c) {
     c->ssh_state=g_steal_pointer(&state);
 }
 
-static void ssh_card(GtkWidget *page,LinuxControls *c) {
+static void ssh_card(GtkWidget *page,LinuxControls *c,Panel *panel) {
     c->ssh=settings_card(page);
     linux_heading(c->ssh,T("远程登录 (SSH)"));
     c->enable=ssh_switch(c->ssh,T("启用 SSH"),c);
@@ -303,7 +377,7 @@ static void ssh_card(GtkWidget *page,LinuxControls *c) {
     c->keys=gtk_box_new(GTK_ORIENTATION_VERTICAL,6);
     gtk_box_pack_start(GTK_BOX(c->ssh),c->keys,FALSE,FALSE,0);
     GtkWidget *add=gtk_button_new_with_label(T("添加 SSH 公钥"));
-    g_signal_connect(add,"clicked",G_CALLBACK(add_public_key),NULL);
+    g_signal_connect(add,"clicked",G_CALLBACK(add_public_key),panel);
     gtk_widget_set_halign(add,GTK_ALIGN_START);
     gtk_box_pack_start(GTK_BOX(c->ssh),add,FALSE,FALSE,0);
     c->retry=gtk_button_new_with_label(T("重试连接服务"));

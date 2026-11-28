@@ -17,6 +17,8 @@ static const char *T(const char *source) {
         {"启用 SSH","Enable SSH","啟用 SSH"},
         {"允许从局域网或 VPN 连接","Allow connections over LAN or VPN","允許從區域網路或 VPN 連線"},
         {"默认仅限本机连接。允许网络访问后，其他设备可使用公钥登录 Ubuntu 的 root 账户。","By default, SSH accepts connections from this phone. Enable network access to sign in as root from another device using a public key.","預設僅限本機連線。允許網路存取後，其他裝置可使用公鑰登入 Ubuntu 的 root 帳號。"},
+        {"OpenSSH 公钥","OpenSSH public key","OpenSSH 公鑰"},
+        {"粘贴","Paste","貼上"},
         {"添加 SSH 公钥","Add SSH Public Key","加入 SSH 公鑰"},
         {"添加","Add","加入"},
         {"从另一台设备复制一行 OpenSSH 公钥。","Paste a single-line OpenSSH public key from your other device.","請從另一台裝置複製單行 OpenSSH 公鑰。"},
