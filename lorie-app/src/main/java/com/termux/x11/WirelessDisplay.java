@@ -180,6 +180,8 @@ final class WirelessDisplay {
     private long lastSyncRequest;
     private DataOutputStream out;
     private final Object writeLock = new Object();
+    // Shared by encoder output buffers under writeLock. Audio and Mac passthrough already have byte arrays.
+    private byte[] videoScratch;
     private volatile long lastWrite;
     private final LinkedBlockingQueue<String> codes = new LinkedBlockingQueue<>();
     private Thread worker;
@@ -956,10 +958,18 @@ final class WirelessDisplay {
                 o.writeByte(type);
                 o.writeInt(head.length + size);
                 o.write(head);
-                if (size > 0) {
-                    byte[] b = new byte[size];
-                    data.get(b);
-                    o.write(b);
+                if (size > 0 && data.hasArray()) {
+                    int pos = data.position();
+                    o.write(data.array(), data.arrayOffset() + pos, size);
+                    data.position(pos + size);
+                } else if (size > 0) {
+                    if (videoScratch == null) videoScratch = new byte[64 * 1024];
+                    for (int left = size; left > 0;) {
+                        int n = Math.min(left, videoScratch.length);
+                        data.get(videoScratch, 0, n);
+                        o.write(videoScratch, 0, n);
+                        left -= n;
+                    }
                 }
                 o.flush();
                 writeNanos.addAndGet(System.nanoTime() - began);
