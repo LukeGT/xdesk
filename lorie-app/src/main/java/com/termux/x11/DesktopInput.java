@@ -141,6 +141,8 @@ final class DesktopInput implements InputSink {
 
     private LorieView capturedView;
     private boolean capsLock;
+    private boolean linuxRightAlt, linuxRightAltUsed;
+    private final HashMap<Integer,Integer> linuxLevelThree = new HashMap<>();
 
     private InputDevice keyboard(String name) {
         Integer cached = keyboards.get(name);
@@ -223,6 +225,56 @@ final class DesktopInput implements InputSink {
         host.getWindow().injectInputEvent(event);
         return true;
     }
+    // A physical Alt_R delivered before a printable AltGr chord is a browser/menu
+    // accelerator. Resolve level three first, and expose Alt only for actual shortcuts.
+    private boolean linuxAltGr(LorieView v,InputDevice device,int scan,int value,boolean linux) {
+        Integer pressed=linuxLevelThree.get(scan);
+        if (pressed!=null) {
+            if (value==0) {
+                v.sendLayoutKey(pressed,false);
+                linuxLevelThree.remove(scan);
+            }
+            return true;
+        }
+        if (scan==100 && (linuxRightAlt || linux && value==1)) {
+            if (value==1 && !linuxRightAlt) {
+                linuxRightAlt=true;
+                linuxRightAltUsed=false;
+            } else if (value==0) {
+                linuxRightAlt=false;
+                if (captured.remove(100)!=null) v.sendKeyEvent(100,0,false);
+                else if (!linuxRightAltUsed && linux) {
+                    v.sendKeyEvent(100,0,true);
+                    v.sendKeyEvent(100,0,false);
+                }
+            }
+            return true;
+        }
+        if (!linuxRightAlt || value!=1 || captured.containsKey(100)) return false;
+        int meta=heldMeta();
+        int mod=InputInjector.metaOf(scan);
+        if ((mod & KeyEvent.META_SHIFT_ON)!=0) return false;
+        Integer code=InputInjector.KEYS.get(scan);
+        if (linux && device!=null && code!=null && mod==0 &&
+            (meta & (KeyEvent.META_CTRL_ON|KeyEvent.META_META_ON|KeyEvent.META_ALT_LEFT_ON))==0) {
+            if (Build.VERSION.SDK_INT>=33 && scan!=43) {
+                int mapped=device.getKeyCodeForKeyLocation(code);
+                if (mapped!=KeyEvent.KEYCODE_UNKNOWN) code=mapped;
+            }
+            int ch=device.getKeyCharacterMap().get(code, meta|KeyEvent.META_ALT_ON|KeyEvent.META_ALT_RIGHT_ON);
+            int sym=ScreenShareInput.hardwareCharacterKeysym(ch);
+            if (sym!=0 && ch!=device.getKeyCharacterMap().get(code,meta)) {
+                linuxRightAltUsed=true;
+                linuxLevelThree.put(scan,sym);
+                v.sendLayoutKey(sym,true);
+                return true;
+            }
+        }
+        v.sendKeyEvent(100,0,true);
+        captured.put(100,0);
+        return false;
+    }
+
     void capturedKey(String device, int scan, int value, boolean useAndroidLayout, boolean linux) {
         LorieView v = view();
         if (v != capturedView) {
@@ -231,6 +283,7 @@ final class DesktopInput implements InputSink {
         }
         if (v == null) return;
         InputDevice physical=value==1 ? keyboard(device) : null;
+        if (linuxAltGr(v,physical,scan,value,linux)) return;
         if (linuxImeKey(physical,scan,value,linux) || value == 2) return; // XKB owns repeat, including its configured rate and delay.
         if (value == 1 && !captured.containsKey(scan)) {
             if (scan == 58) capsLock = !capsLock;
@@ -250,6 +303,10 @@ final class DesktopInput implements InputSink {
     }
 
     void resetCapturedKeys() {
+        if (capturedView!=null)
+            for (int sym:linuxLevelThree.values()) capturedView.sendLayoutKey(sym,false);
+        linuxLevelThree.clear();
+        linuxRightAlt=false;
         if (capturedView!=null)
             for (KeyEvent held:composingKeys.values()) dispatchImeKey(KeyEvent.changeAction(held,KeyEvent.ACTION_UP));
         composingKeys.clear();
