@@ -76,6 +76,9 @@ public final class ScreenShareSession {
     private volatile boolean closed;
     /** The decoder for the attached Surface, or null while nothing shows the picture. */
     private MediaCodec codec;
+    // Opt in before connecting with adb shell setprop log.tag.XdesxFrame DEBUG.
+    private static final String TRACE_TAG = "XdesxFrame";
+    private final boolean traceFrames = Log.isLoggable(TRACE_TAG, Log.DEBUG);
     // Read on the control executor as well as the UI thread.
     private volatile boolean pictureHidden;
     private Thread drain;
@@ -242,6 +245,7 @@ public final class ScreenShareSession {
             c.setOnFrameRenderedListener(this::rendered, ui);
             c.start();
             codec = c;
+            if (traceFrames) Log.d(TRACE_TAG,"attach id="+System.identityHashCode(c)+" size="+width+"x"+height+" codec="+name);
             final MediaCodec mine = c;
             drain = new Thread(() -> drain(mine), "screen-sharing-render");
             drain.start();
@@ -301,6 +305,7 @@ public final class ScreenShareSession {
     private void rendered(MediaCodec c, long pts, long ns) {
         if (pts <= 0) return;
         long delivered = System.nanoTime();
+        if (traceFrames) Log.d(TRACE_TAG,"render id="+System.identityHashCode(c)+" pts="+pts+" rendered="+ns+" callback="+delivered);
         PictureListener l;
         long since;
         boolean first;
@@ -325,15 +330,36 @@ public final class ScreenShareSession {
 
     private void drain(MediaCodec c) {
         MediaCodec.BufferInfo info = new MediaCodec.BufferInfo();
+        long previousReturn=0, maxGap=0, maxWait=0;
+        int timeouts=0;
         try {
             while (!closed) {
                 synchronized (this) {
                     if (codec != c) return;
                 }
+                long poll=traceFrames ? System.nanoTime() : 0;
                 int idx = c.dequeueOutputBuffer(info, 20000);
+                long ready=traceFrames ? System.nanoTime() : 0;
+                if (traceFrames) {
+                    if (previousReturn!=0) maxGap=Math.max(maxGap,poll-previousReturn);
+                    maxWait=Math.max(maxWait,ready-poll);
+                    previousReturn=ready;
+                    if (idx==MediaCodec.INFO_TRY_AGAIN_LATER) timeouts++;
+                }
                 if (idx >= 0) {
                     boolean end = (info.flags & MediaCodec.BUFFER_FLAG_END_OF_STREAM) != 0;
-                    if (!end && info.size > 0) c.releaseOutputBuffer(idx, System.nanoTime());
+                    if (!end && info.size > 0) {
+                        long submit=System.nanoTime();
+                        c.releaseOutputBuffer(idx, submit);
+                        if (traceFrames) {
+                            long released=System.nanoTime();
+                            Log.d(TRACE_TAG,"out id="+System.identityHashCode(c)+" pts="+info.presentationTimeUs+
+                                " poll="+poll+" ready="+ready+" submit="+submit+" released="+released+
+                                " timeouts="+timeouts+" maxGap="+maxGap+" maxWait="+maxWait);
+                            maxGap=maxWait=0;
+                            timeouts=0;
+                        }
+                    }
                     else c.releaseOutputBuffer(idx, false);
                     if (end) break;
                 } else if (idx == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED) {
@@ -377,6 +403,7 @@ public final class ScreenShareSession {
         if (c == null) return;
         AvcReceiver r = receiver;
         if (r != null && r.wantKeyframe && (flags & 1) == 0) return;
+        long arrived=traceFrames ? System.nanoTime() : 0;
         // Wait on the packet consumer. The UDP reader keeps its bounded compressed queue.
         while (!closed && !pictureHidden) {
             long wait = dueNs - System.nanoTime();
@@ -391,7 +418,13 @@ public final class ScreenShareSession {
             ByteBuffer buf = c.getInputBuffer(idx);
             buf.clear();
             buf.put(data);
+            long queue=traceFrames ? System.nanoTime() : 0;
             c.queueInputBuffer(idx, 0, data.length, ns / 1000, flags);
+            if (traceFrames) {
+                long queued=System.nanoTime();
+                Log.d(TRACE_TAG,"in id="+System.identityHashCode(c)+" pts="+(ns/1000)+
+                    " arrived="+arrived+" due="+dueNs+" queue="+queue+" queued="+queued);
+            }
         } catch (IllegalStateException | java.nio.BufferOverflowException e) {
             // Detached meanwhile (released under us), or the decoder in use failing
             boolean mine;
