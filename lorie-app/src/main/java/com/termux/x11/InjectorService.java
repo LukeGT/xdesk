@@ -1361,7 +1361,7 @@ public class InjectorService extends IInjector.Stub {
                     options.getClass().getMethod("setLaunchTaskId",int.class).invoke(options,task);
                     if (android.os.Build.VERSION.SDK_INT>=34)
                         options.setPendingIntentBackgroundActivityStartMode(android.app.ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOWED);
-                    intent.send(AppDisplay.shellContext(),0,null,null,null,null,options.toBundle());
+                    intent.send(AppDisplay.shellContext().createDisplayContext(vd.getDisplay()),0,null,null,null,null,options.toBundle());
                     return XdesxWindow.OPEN_SENT;
                 }
                 // The normal launcher command may return before Android publishes its root task.
