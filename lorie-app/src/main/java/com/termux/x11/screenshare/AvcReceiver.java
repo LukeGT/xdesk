@@ -23,6 +23,7 @@ final class AvcReceiver {
     int frames, lost, accepted, meta, idrs, firs;
     boolean haveSsrc;
     byte[] sps,pps;
+    private byte[] loggedSps;
     private int seenTypes;
     KeyframeFeedback feedback;
     private long nextRecovery, nextKeyframeAsk;
@@ -219,6 +220,10 @@ final class AvcReceiver {
         }
         if(pic.size()>0 && sps!=null && pps!=null && (frames>0||idr)){
             byte[] data=pic.toByteArray();
+            if (idr && Log.isLoggable("XdesxFrame",Log.DEBUG) && !Arrays.equals(sps,loggedSps)) {
+                loggedSps=sps.clone();
+                if(sps.length<=512) Log.d("XdesxFrame","avcSps="+android.util.Base64.encodeToString(sps,android.util.Base64.NO_WRAP));
+            }
             if(idr)data=cat(b(0,0,0,1),sps,b(0,0,0,1),pps,data);
             sink.frame(data,firstNs,idr?1:0,clock.presentAt(mediaSsrc,(int)stamp,System.nanoTime()));frames++;
         }

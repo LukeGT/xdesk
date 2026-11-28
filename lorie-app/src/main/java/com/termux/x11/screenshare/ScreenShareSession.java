@@ -245,14 +245,16 @@ public final class ScreenShareSession {
             String name = hardware(mime, width, height);
             if (name == null && !h) name = decoder();
             if (name == null) throw new IllegalStateException("no hardware " + mime + " decoder");
-            c = MediaCodec.createByCodecName(name);
-            if (h && "hevc-config-fail".equals(test)) throw new IllegalStateException("test: HEVC configure failure");
-            MediaFormat fmt = MediaFormat.createVideoFormat(mime, width, height);
-            fmt.setInteger(MediaFormat.KEY_LOW_LATENCY, 1);
-            fmt.setInteger(MediaFormat.KEY_MAX_INPUT_SIZE, 4 * 1024 * 1024);
-            c.configure(fmt, surface, null, 0);
-            c.setOnFrameRenderedListener(this::rendered, ui);
-            c.start();
+            String fast = h ? null : lowLatencyAvc(width,height);
+            if (fast != null && !fast.equals(name)) {
+                try {
+                    c = openDecoder(fast, mime, surface);
+                } catch (IOException | RuntimeException refused) {
+                    Log.w(TAG, "AVC low-latency component unavailable, trying " + name, refused);
+                }
+            }
+            if (c == null) c = openDecoder(name, mime, surface);
+            name = c.getName();
             codec = c;
             if (traceFrames) Log.d(TRACE_TAG,"attach id="+System.identityHashCode(c)+" size="+width+"x"+height+" codec="+name);
             final MediaCodec mine = c;
@@ -273,6 +275,38 @@ public final class ScreenShareSession {
         send(d -> {
             if (!pictureHidden) d.showPicture(receiver);
         });
+    }
+
+    private MediaCodec openDecoder(String name, String mime, Surface surface) throws IOException {
+        MediaCodec c = MediaCodec.createByCodecName(name);
+        try {
+            if (hevc && "hevc-config-fail".equals(test)) throw new IllegalStateException("test: HEVC configure failure");
+            MediaFormat fmt = MediaFormat.createVideoFormat(mime, width, height);
+            fmt.setInteger(MediaFormat.KEY_LOW_LATENCY, 1);
+            fmt.setInteger(MediaFormat.KEY_MAX_INPUT_SIZE, 4 * 1024 * 1024);
+            c.configure(fmt, surface, null, 0);
+            c.setOnFrameRenderedListener(this::rendered, ui);
+            c.start();
+            if (traceFrames) Log.d(TRACE_TAG,"decoder "+name+" lowLatencyFeature="+
+                c.getCodecInfo().getCapabilitiesForType(mime).isFeatureSupported(MediaCodecInfo.CodecCapabilities.FEATURE_LowLatency)+
+                " inputLowLatency="+c.getInputFormat().getInteger(MediaFormat.KEY_LOW_LATENCY,-1));
+            return c;
+        } catch (RuntimeException failure) {
+            c.release();
+            throw failure;
+        }
+    }
+
+    private static String lowLatencyAvc(int w, int h) {
+        MediaFormat fmt = MediaFormat.createVideoFormat("video/avc",w,h);
+        fmt.setFeatureEnabled(MediaCodecInfo.CodecCapabilities.FEATURE_LowLatency,true);
+        for (MediaCodecInfo i : new MediaCodecList(MediaCodecList.REGULAR_CODECS).getCodecInfos()) {
+            if (i.isEncoder() || !i.isHardwareAccelerated()) continue;
+            try {
+                if (i.getCapabilitiesForType("video/avc").isFormatSupported(fmt)) return i.getName();
+            } catch (IllegalArgumentException ignored) { }
+        }
+        return null;
     }
 
     /** Taken off the screen: the decoder goes; the connection stays. */
@@ -569,6 +603,16 @@ public final class ScreenShareSession {
                 connect(password);
             } catch (Exception e) {
                 failure = e;
+                if (e instanceof DirectSession.InitialUpdateException && !closed && hevc) {
+                    char[] retry;
+                    synchronized (this) { retry = retryPassword == null ? null : retryPassword.clone(); }
+                    if (retry != null) {
+                        Log.w(TAG,"Retrying initial control handshake with HEVC unchanged",e);
+                        try { connect(retry); failure=null; }
+                        catch (Exception second) { failure=second; }
+                        finally { Arrays.fill(retry,(char)0); }
+                    }
+                }
             }
             // HEVC that failed once its media was being set up (not the login, not a disconnect): the same connection
             // again with H.264, once, with the password kept for it. Without HEVC, or after a picture with no failure

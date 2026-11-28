@@ -139,12 +139,15 @@ final class DirectSession implements Closeable {
         byte[] wrap = new AppleLogin(this).authenticate(username, password);
         Log.i("XDeskScreenShare", "SRP verified, direct TCP "+control.getLocalAddress()+" -> "+server);
         stage.accept(ScreenShareSession.STAGE_MEDIA);
-        configuringMedia = true;
-        beginDesktop();
-        enableRecords(wrap);
-        Arrays.fill(wrap, (byte)0);
+        try {
+            beginDesktop();
+            enableRecords(wrap);
+        } finally {
+            Arrays.fill(wrap, (byte)0);
+        }
         startMediaPorts();
         byte[] receiveKey = random(46);
+        configuringMedia = true;
         sendMediaConfiguration(receiveKey);
         ByteBuffer update = ByteBuffer.allocate(10);
         update.put((byte)3).position(6);
@@ -204,8 +207,15 @@ final class DirectSession implements Closeable {
         out.write(asset("encodings"));
     }
 
+    static final class InitialUpdateException extends IOException {
+        InitialUpdateException(int type) { super("expected initial framebuffer update, got type " + type); }
+    }
+
     private void enableRecords(byte[] wrap) throws Exception {
-        if (in.readUnsignedShort() != 0) throw new IOException("expected initial framebuffer update");
+        int type = in.readUnsignedByte();
+        for (int bells = 0; type == 2 && bells < 8; bells++) type = in.readUnsignedByte();
+        if (type != 0) throw new InitialUpdateException(type);
+        in.readUnsignedByte(); // RFB padding is unspecified.
         int rectangles = in.readUnsignedShort();
         for (int i = 0; i < rectangles; i++) {
             ByteBuffer r = ByteBuffer.wrap(read(in, 8));
