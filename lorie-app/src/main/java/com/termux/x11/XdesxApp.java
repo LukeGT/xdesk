@@ -28,6 +28,26 @@ public final class XdesxApp extends LorieApp implements Application.ActivityLife
         config.setLocale(locale);
         res.updateConfiguration(config,res.getDisplayMetrics());
     }
+    private IInjector clipboardInjector;
+    private int clipboardSessions;
+
+    synchronized void clipboardInjector(IInjector injector) {
+        clipboardInjector = injector;
+        if (clipboardSessions > 0) watchClipboard(true);
+    }
+
+    public synchronized void macClipboardSession(boolean open) {
+        if (open) {
+            if (++clipboardSessions == 1) watchClipboard(true);
+        } else if (--clipboardSessions == 0) watchClipboard(false);
+    }
+
+    private void watchClipboard(boolean enable) {
+        if (clipboardInjector == null) return;
+        try { clipboardInjector.watchClipboard(enable); }
+        catch (android.os.RemoteException e) { android.util.Log.w("XDesX","Clipboard listener unavailable",e); }
+    }
+
     int activeDesktopDisplay = android.view.Display.INVALID_DISPLAY;
     int phoneDesktopId = android.view.Display.INVALID_DISPLAY;
     public int desktopScale(){

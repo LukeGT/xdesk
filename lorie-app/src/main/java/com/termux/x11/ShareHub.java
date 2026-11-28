@@ -117,6 +117,11 @@ public final class ShareHub {
         worker.execute(() -> deliver(e, key, text, s));
     }
 
+    /** Start with copies made during this authenticated screen-sharing connection. */
+    public synchronized void joinScreen(Endpoint e, String key) {
+        endpoints.add(new Joined(e, key));
+    }
+
     private void deliver(Endpoint e, String key, String text, long s) {
         try {
             if (e.clipboard(text)) gave(key, s);
@@ -155,9 +160,11 @@ public final class ShareHub {
         current = text;
         from = origin;
         final java.util.ArrayList<Joined> to = new java.util.ArrayList<>();
+        boolean screenCopy = false;
+        for (Joined j : endpoints) if (j.e == origin && j.key.startsWith("screen:")) screenCopy = true;
         for (Joined j : endpoints) {
             if (j.e == origin) had.put(j.key, seq);  // the origin has it; the others once it reached them (deliver)
-            else to.add(j);
+            else if (!screenCopy || !j.key.startsWith("screen:")) to.add(j);
         }
         if (toPhone) writePhone(text);
         final long s = seq;

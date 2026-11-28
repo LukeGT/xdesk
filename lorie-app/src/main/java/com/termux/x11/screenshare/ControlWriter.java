@@ -29,6 +29,12 @@ final class ControlWriter {
         sink.flush();
     }
 
+    synchronized void sendPasteboard(byte[] message) throws IOException {
+        for (int i = 0; i < message.length; i += 32768)
+            writeRecord(java.util.Arrays.copyOfRange(message, i, Math.min(i + 32768, message.length)));
+        sink.flush();
+    }
+
     // Each transition retains its record serial and CBC state. Flush the wheel report as a batch.
     synchronized void sendPairs(byte[] down, byte[] up, int count) throws IOException {
         for (int i = 0; i < count; i++) {

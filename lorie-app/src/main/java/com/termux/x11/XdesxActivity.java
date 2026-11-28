@@ -83,7 +83,10 @@ public final class XdesxActivity extends Activity implements DisplayManager.Disp
         public void onTopApp(String pkg) {}
         public void onFingers(float[] x,float[] y) {}
         public void onEdgePush(int edge,int dx,int dy,boolean held,int x,int y,boolean left) {}
-        public void onClipboard(String text) {}
+        public void onClipboard(String text) {
+            ShareHub hub = ShareHub.peek();
+            if (hub != null) hub.phone(text);
+        }
         @Override public void onGameMode(boolean on) {
             runOnUiThread(() -> {
                 if (on) {if(functionKeys!=null)functionKeys.release();releasePhoneKeys(-1);}
@@ -371,10 +374,10 @@ public final class XdesxActivity extends Activity implements DisplayManager.Disp
             if (next==null || isDestroyed()) return;
             try {
                 next.attach(fullscreenEvents,getPackageName());
-                injector=next; place(); routeDesktop(); syncDesktopKeys();
+                injector=next; ((XdesxApp)getApplication()).clipboardInjector(next); place(); routeDesktop(); syncDesktopKeys();
             } catch(RemoteException e) { error(e.toString()); }
         }
-        public void onServiceDisconnected(ComponentName name) { injector = null; syncDesktopKeys(); desktopNative=false;MainActivity.xdesxHardwareCursor(false);capture(); }
+        public void onServiceDisconnected(ComponentName name) { injector = null; ((XdesxApp)getApplication()).clipboardInjector(null); syncDesktopKeys(); desktopNative=false;MainActivity.xdesxHardwareCursor(false);capture(); }
     };
     private XdesxPhoneControls controls;
     private TouchpadView pad;
@@ -1221,6 +1224,7 @@ public final class XdesxActivity extends Activity implements DisplayManager.Disp
         AppSession.get(this).removeSourceObserver(activationChanged);
         settingsHandler.removeCallbacks(activationChanged);
         settingsHandler.removeCallbacks(checkSetup);if(activation!=null) activation.close();
+        ((XdesxApp)getApplication()).clipboardInjector(null);
         super.onDestroy();
     }
 }

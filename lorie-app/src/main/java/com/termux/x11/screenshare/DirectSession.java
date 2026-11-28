@@ -290,10 +290,29 @@ final class DirectSession implements Closeable {
         }
     }
 
+    volatile java.util.function.Consumer<String> clipboardChanged;
+
     private void monitorControl() {
         CursorUpdates updates = new CursorUpdates();
         try {
-            while (!control.isClosed()) updates.read(incoming, cursorChanged);
+            while (!control.isClosed()) {
+                ByteBuffer b = incoming.next();
+                if (!b.hasRemaining()) continue;
+                java.util.function.Consumer<String> listener = clipboardChanged;
+                switch (b.get(0)) {
+                    case 0x14:
+                        if (listener != null && b.remaining() >= 8 && b.getShort(6) == 2)
+                            records.send(b(0x0b,0,0,0,0,0,0,0));
+                        break;
+                    case 0x1f:
+                        String text = MacPasteboard.receive(b, incoming);
+                        if (listener != null && text != null) listener.accept(text);
+                        break;
+                    case 0:
+                        updates.read(b, incoming, cursorChanged);
+                        break;
+                }
+            }
         } catch (IOException closed) {
             if (!control.isClosed()) Log.i("XDeskScreenShare", "Control reader ended", closed);
         } finally {
