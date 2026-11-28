@@ -21,6 +21,14 @@ import org.json.JSONArray;
 public final class XdesxActivity extends Activity implements DisplayManager.DisplayListener, InputManager.InputDeviceListener {
     private final DesktopInput input = new DesktopInput();
     private XdesxRuntime runtime;
+    private XdesxCast cast;
+    private int castDisplay=Display.INVALID_DISPLAY;
+    private Display output(){
+        int id=WirelessDisplay.displayId();
+        Display wireless=id>0?displays.getDisplay(id):null;
+        return wireless!=null?wireless:TargetDisplay.real(displays);
+    }
+    private boolean casting(){return castDisplay>0 && external==castDisplay;}
     private XdesxLinux linux;
     private XdesxMacProfiles macProfiles;
     private XdesxNotifications notifications;
@@ -136,7 +144,7 @@ public final class XdesxActivity extends Activity implements DisplayManager.Disp
                     capture();
                 }
                 else if (mouse.hasPointerCapture()) mouse.releasePointerCapture();
-                if (moved && phoneMode && (leavePhoneRequested || TargetDisplay.real(displays)!=null)) place();
+                if (moved && fullWindow==null && (leavePhoneRequested || output()!=null)) place();
                 if (!moved) leavePhoneRequested=false;
             });
         },"xdesx-fullscreen").start();
@@ -168,7 +176,7 @@ public final class XdesxActivity extends Activity implements DisplayManager.Disp
         try {
             if (fullWindow==null && !switching) HdmiScale.restore(this,injector,external);
             desktopNative=injector.routeXdesxDesktop(external);
-            MainActivity.xdesxHardwareCursor(desktopNative && !phoneMode);
+            MainActivity.xdesxHardwareCursor(desktopNative && !phoneMode && !casting());
             if(desktopNative && mouse.hasPointerCapture()) mouse.releasePointerCapture();
         } catch(RemoteException e){error(e.toString());}
     }
@@ -189,7 +197,7 @@ public final class XdesxActivity extends Activity implements DisplayManager.Disp
         if (switching || gamePassthrough) return true;
         // Both halves of the phone must operate the same X pointer. The HDMI mouse seat
         // owns its own absolute position and would jump on the first touchpad click.
-        if (phoneMode && fullWindow==null && op>=1 && op<=3) return false;
+        if ((phoneMode || casting()) && fullWindow==null && op>=1 && op<=3) return false;
         if(desktopNative && op>=1 && op<=3 && injector!=null) {
             try {injector.desktopMouse(op,x,y);} catch(RemoteException e){error(e.toString());}
             return true;
@@ -232,7 +240,7 @@ public final class XdesxActivity extends Activity implements DisplayManager.Disp
     private int phoneDisplay = -1;
     private boolean screenPressed;
     private void startPhoneDesktop() {
-        if (external >= 0 || phoneMode || TargetDisplay.real(displays)!=null) return;
+        if (external >= 0 || phoneMode || output()!=null) return;
         if (injector==null) { setup(); return; }
         phoneMode=true;
         phoneViewport.reset();
@@ -503,7 +511,7 @@ public final class XdesxActivity extends Activity implements DisplayManager.Disp
         panel=new XdesxPanelState(this);
         functionKeys=new PhoneFunctionKeys(layout,pad,phoneViewport,this::functionKey,this::phoneText,getString(com.termux.x11.app.R.string.xu_move_keys));
         controls=new XdesxPhoneControls(this,column,functionKeys,new XdesxPhoneControls.Actions() {
-            public boolean canStartPhoneDesktop(){return external<0 && !phoneMode && displays!=null && TargetDisplay.real(displays)==null;}
+            public boolean canStartPhoneDesktop(){return external<0 && !phoneMode && displays!=null && output()==null;}
             public boolean usingPhoneDesktop(){return phoneMode;}
             public void startPhoneDesktop(){
                 if (phoneMode) {leavePhoneRequested=true; place();}
@@ -523,6 +531,7 @@ public final class XdesxActivity extends Activity implements DisplayManager.Disp
             }
             public void recover(){panelAction("recover");}
             public void permissions(){setup();}
+            public void cast(){if(injector==null)setup();else cast.show();}
             public void endSession(){confirmEndDesktop();}
             public void menuDismissed(){armPhoneTimeout();}
             public void idleMinutes(int value){
@@ -551,6 +560,7 @@ public final class XdesxActivity extends Activity implements DisplayManager.Disp
         setContentView(layout);
         sizePhoneScreen();
         displays = getSystemService(DisplayManager.class);
+        cast=new XdesxCast(this,id->{castDisplay=id;place();});
         displays.registerDisplayListener(this,null);
         devices=getSystemService(InputManager.class);
         devices.registerInputDeviceListener(this,settingsHandler);
@@ -698,12 +708,12 @@ public final class XdesxActivity extends Activity implements DisplayManager.Disp
 
     private void openInjector() {
         if (injector!=null || connecting) return;
-        shizuku=AppSession.get(this).openWirelessInjector(connection);
+        shizuku=AppSession.get(this).openDesktopController(connection);
         connecting=shizuku!=null;
     }
     private void place() {
         if (isFinishing() || isDestroyed()) return;
-        Display wired=TargetDisplay.real(displays);
+        Display wired=output();
         if ((phoneMode || phoneDisplay>=0) && (wired!=null || leavePhoneRequested)) {
             if (switching) return;
             if (fullWindow!=null) {toggleWindow(fullWindow);return;}
@@ -721,11 +731,21 @@ public final class XdesxActivity extends Activity implements DisplayManager.Disp
         }
         Display d=phoneMode ? displays.getDisplay(phoneDisplay) : wired;
         if (d==null || external==d.getDisplayId()) return;
+        if(external>0 && external!=d.getDisplayId()){
+            if(switching)return;
+            if(fullWindow!=null){toggleWindow(fullWindow);return;}
+            MainActivity host=MainActivity.getInstance("");
+            if(host!=null && injector!=null)try{
+                if(!injector.movePhoneDesktop(external,d.getDisplayId(),host.getTaskId()))return;
+            }catch(RemoteException e){error(e.toString());return;}
+            desktopNative=false;
+        }
         external=d.getDisplayId();
+        if(external==WirelessDisplay.displayId())castDisplay=external;
         armPhoneTimeout();
         routeDesktop();
         Context app=getApplicationContext();
-        MainActivity.displayAllowed=id -> id==((XdesxApp)app).phoneDesktopId || TargetDisplay.allowsDesktop(app,id);
+        MainActivity.displayAllowed=id -> id==WirelessDisplay.displayId() || id==((XdesxApp)app).phoneDesktopId || TargetDisplay.allowsDesktop(app,id);
         panel.screen(d);
         applyDisplay();
         Prefs prefs=((LorieApp)getApplication()).getPrefs(createDisplayContext(d));
@@ -972,7 +992,22 @@ public final class XdesxActivity extends Activity implements DisplayManager.Disp
     public void onDisplayChanged(int id) {
         if (controls!=null && getDisplay()!=null && id==getDisplay().getDisplayId()) sizePhoneScreen();
     }
-    public void onDisplayRemoved(int id) { if (external == id) endDesktop(); }
+    public void onDisplayRemoved(int id) {
+        if(id==castDisplay){
+            castDisplay=Display.INVALID_DISPLAY;
+            if(external!=id)return;
+            external=-1;
+            if(fullWindow!=null){fullWindow.stop();fullWindow=null;}
+            closeToolbar();
+            MainActivity screen=MainActivity.getInstance("");
+            if(screen!=null && screen.getIntent().getBooleanExtra("xdesx_quiet",false))screen.finishAndRemoveTask();
+            desktopNative=false;
+            MainActivity.xdesxHardwareCursor(false);
+            try{if(injector!=null)injector.routeXdesxDesktop(-1);}catch(RemoteException e){Log.w("XDesX","release cast route",e);}
+            if(mouse.hasPointerCapture())mouse.releasePointerCapture();
+            syncDesktopKeys();refreshPhoneControls();place();
+        }else if(external==id)endDesktop();
+    }
     private void error(String s) {
         Log.e("XDesX",s);
         runOnUiThread(() -> Toast.makeText(this,s,Toast.LENGTH_LONG).show());
@@ -1125,6 +1160,7 @@ public final class XdesxActivity extends Activity implements DisplayManager.Disp
         input.resetCapturedKeys();
         settingsHandler.removeCallbacks(revertRender);
         settingsHandler.removeCallbacks(dimPhone);
+        if(cast!=null)cast.close();
         controls.close();
         closeToolbar();
         if(notifications!=null) notifications.close();
@@ -1146,7 +1182,7 @@ public final class XdesxActivity extends Activity implements DisplayManager.Disp
             }
             try { injector.shutdown(); } catch(RemoteException e) { Log.w("XDesX","shutdown",e); }
         }
-        if (shizuku!=null) AppSession.get(this).closeWirelessInjector(connection,shizuku);
+        if (shizuku!=null) AppSession.get(this).closeDesktopController(connection,shizuku);
         AppSession.get(this).removeSourceObserver(activationChanged);
         settingsHandler.removeCallbacks(activationChanged);
         settingsHandler.removeCallbacks(checkSetup);if(activation!=null) activation.close();

@@ -883,6 +883,26 @@ final class AppSession {
         return null;
     }
 
+    // The desktop and its encoder must never obtain the same shell or Shizuku session.
+    private Shizuku.UserServiceArgs desktopControllerArgs;
+    Boolean openDesktopController(ServiceConnection connection) {
+        if(shell.isRunning()){
+            shell.openSplitSession(connection);
+            return false;
+        }
+        if(shizukuState()!=SHIZUKU_READY)return null;
+        if(desktopControllerArgs==null)desktopControllerArgs=new Shizuku.UserServiceArgs(
+                new ComponentName(context.getPackageName(),InjectorService.class.getName()))
+                .tag("xdesx-controller").daemon(false).processNameSuffix("xdesx_controller")
+                .debuggable(false).version(ShellActivation.installVersion(context));
+        Shizuku.bindUserService(desktopControllerArgs,connection);
+        return true;
+    }
+    void closeDesktopController(ServiceConnection connection,boolean viaShizuku){
+        if(viaShizuku && desktopControllerArgs!=null && Shizuku.pingBinder())
+            Shizuku.unbindUserService(desktopControllerArgs,connection,true);
+    }
+
     /** After the injector's shutdown. A built-in session needs nothing more. */
     void closeWirelessInjector(ServiceConnection c, boolean viaShizuku) {
         if (viaShizuku && wirelessArgs != null && Shizuku.pingBinder()) Shizuku.unbindUserService(wirelessArgs, c, true);

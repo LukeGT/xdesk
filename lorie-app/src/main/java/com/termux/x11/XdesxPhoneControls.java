@@ -36,6 +36,7 @@ final class XdesxPhoneControls {
         void quitApp();
         void recover();
         void permissions();
+        void cast();
         void endSession();
         void idleMinutes(int minutes);
         void menuDismissed();
@@ -325,6 +326,7 @@ final class XdesxPhoneControls {
             row(body,text(R.string.xu_cancel),0,null,false,() -> sheet.dismiss());
         } else {
             if (actions.usingPhoneDesktop() || actions.canStartPhoneDesktop()) row(body,text(actions.usingPhoneDesktop() ? R.string.xu_leave_phone_desktop : R.string.xu_phone_desktop),R.drawable.xd_ic_display,null,false,() -> run(actions::startPhoneDesktop));
+            row(body,text(R.string.xu_project_receiver),R.drawable.xd_ic_display,null,false,() -> run(actions::cast));
             row(body,text(R.string.xu_customize_keys),R.drawable.xu_fn_keys,null,false,() -> show(Page.KEYS));
             row(body,text(R.string.xu_pad_dim),R.drawable.xd_ic_moon,interval(minutes),false,() -> show(Page.TIMEOUT));
             row(body,text(R.string.xu_restore_native_display),R.drawable.xd_ic_display,null,false,() -> run(actions::recover));

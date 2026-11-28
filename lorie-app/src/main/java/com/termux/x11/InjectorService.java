@@ -1006,7 +1006,7 @@ public class InjectorService extends IInjector.Stub {
     @Override public boolean movePhoneDesktop(int source,int target,int task) {
         synchronized(appDisplays) {
             VirtualDisplay phone=appDisplays.get(source);
-            if (sessionOver || phone==null || !AppDisplay.PHONE_DESKTOP.equals(phone.getDisplay().getName())
+            if (sessionOver || !(phone!=null ? AppDisplay.PHONE_DESKTOP.equals(phone.getDisplay().getName()) : source>0 && source==desktopTarget)
                     || target<=0 || appDisplays.containsKey(target) || task<0 || xdesxFullscreenWindow>=0) return false;
             return TaskMover.moveWindowTask(source,target,ownPackage,task)==task;
         }

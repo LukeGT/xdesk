@@ -130,6 +130,8 @@ final class WirelessDisplay {
     private final Handler ui = new Handler(Looper.getMainLooper());
     private final SharedPreferences prefs;
     private Listener listener;
+    private boolean displayOnly;
+    void useAsDesktopOutput(){displayOnly=true;}
 
     private volatile int state = IDLE;
     private volatile String receiverName, address;
@@ -396,7 +398,7 @@ final class WirelessDisplay {
     private void session(DataInputStream in, int width, int height, int dpi) throws IOException {
         startReader(in);
         startPings();
-        startClipboardSync();
+        if(!displayOnly)startClipboardSync();
         int retries = 0;
         while (running) {
             boolean injectorDied = stream(width, height, dpi);
@@ -840,7 +842,7 @@ final class WirelessDisplay {
                 in.readUnsignedShort();  // refresh rate: the encoder runs at up to 60 anyway
                 int codecs = in.readUnsignedByte();   // H.264 is always there
                 receiverCodecs = codecs;
-                inputReceiver = (codecs & CODECS_SENDS_INPUT) != 0;
+                inputReceiver = !displayOnly && (codecs & CODECS_SENDS_INPUT) != 0;
                 computer = inputReceiver && (codecs & CODECS_NOT_COMPUTER) == 0;
                 if (computer) prefs.edit().putString("auto_receiver", id).apply();
                 Log.i(TAG, "receiver " + receiverName + " wants " + w + "x" + h + " at " + dpi + " dpi");
@@ -1426,6 +1428,7 @@ final class WirelessDisplay {
                     if (size < 0 || size > MAX_PAYLOAD) throw new IOException("bad size " + size);
                     byte[] b = new byte[size];
                     in.readFully(b);
+                    if(displayOnly && type!=KEY_FRAME && type!=SIZE && type!=BYE)continue;
                     if (type == FILE_START && inputReceiver) fileStart(new String(b, StandardCharsets.UTF_8));
                     else if (type == FILE_DATA && inputReceiver) fileData(b);
                     else if (type == FILE_END && inputReceiver) fileEnd(true);
@@ -1552,7 +1555,7 @@ final class WirelessDisplay {
             // The phone's copies for the shared clipboard also while no app session has an injector (audit: a
             // receiver alone got none unless XDesk had the focus); the hub drops what it heard already
             try {
-                if (i.watchClipboard(true)) ShareHub.get(context).phone(i.clipboardText());
+                if (!displayOnly && i.watchClipboard(true)) ShareHub.get(context).phone(i.clipboardText());
             } catch (RemoteException | RuntimeException e) {
                 Log.i(TAG, "clipboard watch: " + e);
             }
@@ -1588,8 +1591,13 @@ final class WirelessDisplay {
             });
             ByteBuffer format = ByteBuffer.allocate(8).putInt(CODEC_H264).putShort((short) width).putShort((short) height);
             writeMessage(VIDEO_FORMAT, format.array(), 0, 8);
-            sendFeatures();
-            sendSettings();
+            if(displayOnly){
+                writeMessage(FEATURES,ByteBuffer.allocate(4).putInt(FEATURE_PICTURE_CURSOR).array(),0,4);
+                writeMessage(INPUT_MODE,new byte[]{3},0,1);
+            }else{
+                sendFeatures();
+                sendSettings();
+            }
             while (true) {
                 pump(encoder, died, id);
                 int[] size = resizeTo;
