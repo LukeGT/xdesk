@@ -60,7 +60,7 @@ final class Style {
         TEXT = night ? 0xFFE8ECF1 : 0xFF20232A;
         TEXT_DIM = night ? 0xFF8D97A3 : 0xFF515967;
         TEXT_SOFT = night ? 0xFFC9D0D8 : 0xFF394251;
-        FAINT = night ? 0xFF5C6470 : 0xFF5F6877;
+        FAINT = night ? 0xFF919BA8 : 0xFF5F6877;
         SHELL_ROW = night ? 0x0DFFFFFF : 0x0D000000;
         SHELL_TILE = night ? 0x0FFFFFFF : 0x10000000;
         ACCENT = night ? 0xFF3D7EF5 : 0xFF265EAA;
