@@ -214,8 +214,8 @@ int main(int argc, char **argv) {
     // Reserve the package before asking Android to create its task. The X server
     // releases the selection when this client exits, including failed launches.
     Atom activate = XInternAtom(d, "_XDESX_ACTIVATE", False);
-    const int mac = !strcmp(identity,"xdesx.mac");
-    if (!mac) {
+    const int mac_session = !strncmp(identity,"xdesx.mac.",10);
+    if (strcmp(identity,"xdesx.mac") != 0) {
         char name[sizeof(identity) + 32];
         snprintf(name,sizeof(name),"_XDESX_ANDROID_PACKAGE_%s",identity);
         Atom selection = XInternAtom(d,name,False);
@@ -365,7 +365,7 @@ int main(int argc, char **argv) {
                 XkbLookupKeySym(d, e.xkey.keycode, e.xkey.state, &consumed, &sym);
                 // Match the fullscreen sender's Unicode encoding for legacy X11
                 // text keysyms. Keep Latin-1, dead keys, keypad and modifiers intact.
-                if (mac && sym > 0xff && sym < 0xfd00) {
+                if (mac_session && sym > 0xff && sym < 0xfd00) {
                     uint32_t cp = xkb_keysym_to_utf32(sym);
                     if (cp > 0xff) sym = 0x01000000u | cp;
                 }
