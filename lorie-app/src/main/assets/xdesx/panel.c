@@ -28,7 +28,7 @@ typedef struct {
     int language, appearance, dark;
     GtkWidget *bell_art,*notification_popup;
     GtkWidget *ubuntu_status,*ubuntu_action,*ubuntu_manage;
-    GtkWidget *resolution_label,*count_label,*names_button,*preview_button,*mac_page;
+    GtkWidget *resolution_label,*count_label,*mac_page;
     int notify_access,notify_ready,notify_names,notify_unread;
     Window dpi_owner;
     guint32 dpi_serial;

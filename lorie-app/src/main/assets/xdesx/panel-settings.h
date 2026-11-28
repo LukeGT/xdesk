@@ -44,29 +44,151 @@ static GtkWidget *settings_card(GtkWidget *page) {
     gtk_box_pack_start(GTK_BOX(page),box,FALSE,FALSE,0);
     return box;
 }
-static void setting_row(GtkWidget *page,const char *label,const char *verb,const int *values,const char **names,int n,int *current) {
+/* Both presentations read the same option model. Measure the actual row with
+ * the active GTK font and theme; the dropdown sets the minimum window width. */
+enum { CHOICE_LABEL, CHOICE_VALUE, CHOICE_ACTION };
+typedef struct {GtkStack parent; GtkWidget *strip,*combo; int *current; gboolean updating;} SettingChoices;
+typedef GtkStackClass SettingChoicesClass;
+G_DEFINE_TYPE(SettingChoices,setting_choices,GTK_TYPE_STACK)
+
+static void choices_width(GtkWidget *widget,gint *minimum,gint *natural) {
+    SettingChoices *c=(SettingChoices*)widget;
+    gtk_widget_get_preferred_width(c->combo,minimum,natural);
+    if(c->strip){
+        gint strip_width;
+        gtk_widget_get_preferred_width(c->strip,NULL,&strip_width);
+        *natural=MAX(*natural,strip_width);
+    }
+}
+static void choices_width_for_height(GtkWidget *widget,gint height,gint *minimum,gint *natural) {
+    choices_width(widget,minimum,natural);
+}
+static void choices_allocate(GtkWidget *widget,GtkAllocation *area) {
+    SettingChoices *c=(SettingChoices*)widget;
+    if(c->strip){
+        gint needed;
+        gtk_widget_get_preferred_width(c->strip,NULL,&needed);
+        GtkWidget *next=area->width>=needed?c->strip:c->combo;
+        GtkWidget *old=gtk_stack_get_visible_child(GTK_STACK(c));
+        if(old!=next){
+            GtkWidget *window=gtk_widget_get_toplevel(widget);
+            GtkWidget *focus=GTK_IS_WINDOW(window)?gtk_window_get_focus(GTK_WINDOW(window)):NULL;
+            gboolean had_focus=focus && old && (focus==old || gtk_widget_is_ancestor(focus,old));
+            gtk_stack_set_visible_child(GTK_STACK(c),next);
+            if(had_focus){
+                GtkWidget *target=c->combo;
+                if(next==c->strip){
+                    GList *buttons=gtk_container_get_children(GTK_CONTAINER(c->strip));
+                    target=g_list_nth_data(buttons,MAX(0,gtk_combo_box_get_active(GTK_COMBO_BOX(c->combo))));
+                    g_list_free(buttons);
+                }
+                if(target)gtk_widget_grab_focus(target);
+            }
+        }
+    }
+    GTK_WIDGET_CLASS(setting_choices_parent_class)->size_allocate(widget,area);
+}
+static void setting_choices_class_init(SettingChoicesClass *klass) {
+    GtkWidgetClass *widget=GTK_WIDGET_CLASS(klass);
+    widget->get_preferred_width=choices_width;
+    widget->get_preferred_width_for_height=choices_width_for_height;
+    widget->size_allocate=choices_allocate;
+}
+static void setting_choices_init(SettingChoices *c) {
+    gtk_stack_set_transition_type(GTK_STACK(c),GTK_STACK_TRANSITION_TYPE_NONE);
+}
+
+static void sync_choices(SettingChoices *c,int index) {
+    c->updating=TRUE;
+    gtk_combo_box_set_active(GTK_COMBO_BOX(c->combo),index);
+    if(c->strip){
+        GList *buttons=gtk_container_get_children(GTK_CONTAINER(c->strip));
+        int i=0;
+        for(GList *it=buttons;it;it=it->next,i++){
+            GtkStyleContext *css=gtk_widget_get_style_context(it->data);
+            if(i==index){
+                gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(it->data),TRUE);
+                gtk_style_context_add_class(css,"chosen");
+            }else gtk_style_context_remove_class(css,"chosen");
+        }
+        g_list_free(buttons);
+    }
+    c->updating=FALSE;
+}
+static void choice_changed(GtkWidget *source,SettingChoices *c) {
+    if(c->updating)return;
+    int index;
+    if(source==c->combo)index=gtk_combo_box_get_active(GTK_COMBO_BOX(source));
+    else{
+        if(!gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(source)))return;
+        index=GPOINTER_TO_INT(g_object_get_data(G_OBJECT(source),"option-index"));
+    }
+    GtkTreeModel *model=gtk_combo_box_get_model(GTK_COMBO_BOX(c->combo));
+    GtkTreeIter it;
+    if(!gtk_tree_model_iter_nth_child(model,&it,NULL,index))return;
+    gchar *op=NULL;
+    gtk_tree_model_get(model,&it,CHOICE_ACTION,&op,-1);
+    sync_choices(c,index);
+    g_object_set_data_full(G_OBJECT(source),"action",op,g_free);
+    selected(source,NULL);
+}
+static void update_option(GtkWidget *widget,gpointer unused) {
+    if(G_TYPE_CHECK_INSTANCE_TYPE(widget,setting_choices_get_type())){
+        SettingChoices *c=(SettingChoices*)widget;
+        GtkTreeModel *model=gtk_combo_box_get_model(GTK_COMBO_BOX(c->combo));
+        GtkTreeIter it;
+        int i=0,value;
+        for(gboolean found=gtk_tree_model_get_iter_first(model,&it);found;found=gtk_tree_model_iter_next(model,&it),i++){
+            gtk_tree_model_get(model,&it,CHOICE_VALUE,&value,-1);
+            if(value==*c->current){sync_choices(c,i);break;}
+        }
+    }else if(GTK_IS_CONTAINER(widget))gtk_container_foreach(GTK_CONTAINER(widget),update_option,NULL);
+}
+static GtkWidget *choice_card(GtkWidget *page,const char *label,const char *verb,const int *values,const char **names,
+                              const char **actions,int n,int *current) {
     GtkWidget *row=settings_card(page);
     GtkWidget *title=gtk_label_new(label);
     gtk_widget_set_halign(title,GTK_ALIGN_START);
     gtk_style_context_add_class(gtk_widget_get_style_context(title),"card-title");
     gtk_box_pack_start(GTK_BOX(row),title,FALSE,FALSE,0);
-    GtkWidget *group=gtk_flow_box_new();
-    gtk_flow_box_set_selection_mode(GTK_FLOW_BOX(group),GTK_SELECTION_NONE);
-    gtk_flow_box_set_min_children_per_line(GTK_FLOW_BOX(group),1);
-    gtk_flow_box_set_max_children_per_line(GTK_FLOW_BOX(group),n);
-    gtk_flow_box_set_column_spacing(GTK_FLOW_BOX(group),6);
-    gtk_flow_box_set_row_spacing(GTK_FLOW_BOX(group),4);
-    gtk_widget_set_halign(group,GTK_ALIGN_START);
-    gtk_box_pack_start(GTK_BOX(row),group,FALSE,FALSE,0);
-    for(int i=0;i<n;i++) {
-        GtkWidget *b=gtk_button_new_with_label(names[i]);
-        g_object_set_data(G_OBJECT(b),"option-value",GINT_TO_POINTER(values[i]));
-        g_object_set_data(G_OBJECT(b),"option-current",current);
-        if(values[i]==*current) gtk_style_context_add_class(gtk_widget_get_style_context(b),"chosen");
-        g_object_set_data_full(G_OBJECT(b),"action",g_strdup_printf("%s-%d",verb,values[i]),g_free);
-        g_signal_connect(b,"clicked",G_CALLBACK(selected),NULL);
-        gtk_container_add(GTK_CONTAINER(group),b);
+    SettingChoices *c=g_object_new(setting_choices_get_type(),NULL);
+    c->current=current;
+    GtkListStore *model=gtk_list_store_new(3,G_TYPE_STRING,G_TYPE_INT,G_TYPE_STRING);
+    c->combo=gtk_combo_box_new_with_model(GTK_TREE_MODEL(model));
+    GtkCellRenderer *text=gtk_cell_renderer_text_new();
+    g_object_set(text,"ellipsize",PANGO_ELLIPSIZE_END,"max-width-chars",28,NULL);
+    gtk_cell_layout_pack_start(GTK_CELL_LAYOUT(c->combo),text,TRUE);
+    gtk_cell_layout_add_attribute(GTK_CELL_LAYOUT(c->combo),text,"text",CHOICE_LABEL);
+    atk_object_set_name(gtk_widget_get_accessible(c->combo),label);
+    gtk_widget_set_halign(c->combo,GTK_ALIGN_START);
+    gtk_stack_add_named(GTK_STACK(c),c->combo,"menu");
+    GtkRadioButton *previous=NULL;
+    if(n<=4){
+        c->strip=gtk_box_new(GTK_ORIENTATION_HORIZONTAL,6);
+        gtk_widget_set_halign(c->strip,GTK_ALIGN_START);
+        gtk_stack_add_named(GTK_STACK(c),c->strip,"buttons");
     }
+    for(int i=0;i<n;i++) {
+        g_autofree gchar *op=actions?g_strdup(actions[i]):g_strdup_printf("%s-%d",verb,values[i]);
+        GtkTreeIter it;
+        gtk_list_store_insert_with_values(model,&it,-1,CHOICE_LABEL,names[i],CHOICE_VALUE,values[i],CHOICE_ACTION,op,-1);
+        if(c->strip){
+            GtkWidget *b=gtk_radio_button_new_with_label_from_widget(previous,names[i]);
+            previous=GTK_RADIO_BUTTON(b);
+            gtk_toggle_button_set_mode(GTK_TOGGLE_BUTTON(b),FALSE);
+            g_object_set_data(G_OBJECT(b),"option-index",GINT_TO_POINTER(i));
+            g_signal_connect(b,"toggled",G_CALLBACK(choice_changed),c);
+            gtk_box_pack_start(GTK_BOX(c->strip),b,FALSE,FALSE,0);
+        }
+    }
+    g_object_unref(model);
+    g_signal_connect(c->combo,"changed",G_CALLBACK(choice_changed),c);
+    gtk_box_pack_start(GTK_BOX(row),GTK_WIDGET(c),FALSE,FALSE,0);
+    update_option(GTK_WIDGET(c),NULL);
+    return row;
+}
+static void setting_row(GtkWidget *page,const char *label,const char *verb,const int *values,const char **names,int n,int *current) {
+    choice_card(page,label,verb,values,names,NULL,n,current);
 }
 static GtkWidget *page(Panel *p,const char *id,const char *title) {
     GtkWidget *box=gtk_box_new(GTK_ORIENTATION_VERTICAL,12);
@@ -117,19 +239,8 @@ static void update_ubuntu_controls(Panel *p) {
     }
     g_free(state);
 }
-static void chosen(GtkWidget *widget,gboolean on) {
-    GtkStyleContext *css=gtk_widget_get_style_context(widget);
-    if(on) gtk_style_context_add_class(css,"chosen"); else gtk_style_context_remove_class(css,"chosen");
-}
-static void update_option(GtkWidget *widget,gpointer unused) {
-    int *current=g_object_get_data(G_OBJECT(widget),"option-current");
-    if(current) chosen(widget,*current==GPOINTER_TO_INT(g_object_get_data(G_OBJECT(widget),"option-value")));
-    else if(GTK_IS_CONTAINER(widget)) gtk_container_foreach(GTK_CONTAINER(widget),update_option,NULL);
-}
 static void update_setting_values(Panel *p) {
     update_option(p->stack,NULL);
-    chosen(p->names_button,p->notify_names);
-    chosen(p->preview_button,!p->notify_names);
     gchar *text=g_strdup_printf(T("桌面当前渲染尺寸   %d × %d"),wnck_screen_get_width(p->screen),wnck_screen_get_height(p->screen));
     gtk_label_set_text(GTK_LABEL(p->resolution_label),text);g_free(text);
     text=g_strdup_printf(T("已打开 %d 个应用窗口"),p->opened);
@@ -139,6 +250,7 @@ static void confirm_linux(GtkButton *button,Panel *p) {
     gboolean removing=!strcmp(g_object_get_data(G_OBJECT(button),"action"),"linux-remove");
     GtkWidget *dialog=gtk_message_dialog_new(GTK_WINDOW(p->settings),GTK_DIALOG_MODAL|GTK_DIALOG_DESTROY_WITH_PARENT,
         GTK_MESSAGE_QUESTION,GTK_BUTTONS_NONE,"%s",removing?T("删除 Ubuntu 应用环境？"):T("重置 Ubuntu 系统？"));
+    gtk_widget_set_name(dialog,"xdesx-settings");
     gtk_message_dialog_format_secondary_text(GTK_MESSAGE_DIALOG(dialog),"%s",removing?
         T("将关闭 Linux 应用，删除系统、主目录中的文件和已下载的镜像。"):T("将关闭 Linux 应用并重新安装系统。保留主目录中的文件，已安装的软件需要重新安装。"));
     gtk_dialog_add_buttons(GTK_DIALOG(dialog),T("取消"),GTK_RESPONSE_CANCEL,removing?T("删除"):T("重置"),GTK_RESPONSE_ACCEPT,NULL);
@@ -183,11 +295,8 @@ static void settings_contents(Panel *p) {
     setting_row(view,T("鼠标速度"),"mouse",speed,sp,3,&p->mouse);
     setting_row(view,T("触摸板速度"),"pad",speed,sp,3,&p->pad);
     setting_row(view,T("反向滚动"),"reverse",yesno,yn,2,&p->reverse);
-    view=settings_card(page(p,"notifications",T("通知")));
-    GtkWidget *names=notify_button(T("仅显示应用名"),"notify-names"),*preview=notify_button(T("显示通知摘要"),"notify-summary");
-    gtk_widget_set_halign(names,GTK_ALIGN_START);gtk_widget_set_halign(preview,GTK_ALIGN_START);
-    p->names_button=names; p->preview_button=preview;
-    gtk_box_pack_start(GTK_BOX(view),names,FALSE,FALSE,0);gtk_box_pack_start(GTK_BOX(view),preview,FALSE,FALSE,0);
+    const char *notice_names[]={T("仅显示应用名"),T("显示通知摘要")},*notice_actions[]={"notify-names","notify-summary"};
+    view=choice_card(page(p,"notifications",T("通知")),T("通知中心"),NULL,yesno,notice_names,notice_actions,2,&p->notify_names);
     GtkWidget *access=notify_button(T("手机通知访问设置"),"notify-access");
     gtk_widget_set_halign(access,GTK_ALIGN_START);gtk_box_pack_start(GTK_BOX(view),access,FALSE,FALSE,0);
     GtkWidget *linux_page=page(p,"linux","Ubuntu / Linux");

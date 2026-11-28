@@ -22,6 +22,7 @@ static void linux_heading(GtkWidget *card,const char *title) {
 static gboolean linux_confirm(GtkWidget *w,const char *title,const char *detail,const char *accept) {
     GtkWidget *dialog=gtk_message_dialog_new(GTK_WINDOW(gtk_widget_get_toplevel(w)),
         GTK_DIALOG_MODAL|GTK_DIALOG_DESTROY_WITH_PARENT,GTK_MESSAGE_QUESTION,GTK_BUTTONS_NONE,"%s",title);
+    gtk_widget_set_name(dialog,"xdesx-settings");
     gtk_message_dialog_format_secondary_text(GTK_MESSAGE_DIALOG(dialog),"%s",detail);
     gtk_dialog_add_buttons(GTK_DIALOG(dialog),T("取消"),GTK_RESPONSE_CANCEL,accept,GTK_RESPONSE_ACCEPT,NULL);
     gtk_dialog_set_default_response(GTK_DIALOG(dialog),GTK_RESPONSE_CANCEL);
@@ -197,6 +198,7 @@ static void public_key_row(GtkWidget *list,const char *key) {
 static void add_public_key(GtkWidget *button,gpointer unused) {
     GtkWidget *dialog=gtk_dialog_new_with_buttons(T("添加 SSH 公钥"),GTK_WINDOW(gtk_widget_get_toplevel(button)),
         GTK_DIALOG_MODAL|GTK_DIALOG_DESTROY_WITH_PARENT,T("取消"),GTK_RESPONSE_CANCEL,T("添加"),GTK_RESPONSE_ACCEPT,NULL);
+    gtk_widget_set_name(dialog,"xdesx-settings");
     GtkWidget *content=gtk_dialog_get_content_area(GTK_DIALOG(dialog));
     gtk_container_set_border_width(GTK_CONTAINER(content),12);
     GtkWidget *entry=gtk_entry_new(), *hint=notification_label(T("从另一台设备复制一行 OpenSSH 公钥。"));
