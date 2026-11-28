@@ -132,8 +132,8 @@ public final class XdesxActivity extends Activity implements DisplayManager.Disp
         if (w.mac()) ScreenShareActivity.releaseInput(w.fullscreen()?external:w.displayId());
         switching=true;
         syncDesktopKeys();
-        android.graphics.Point size=new android.graphics.Point();
-        d.getRealSize(size);
+        android.graphics.Point size=outputSize(d);
+        int enteringRotation=d.getRotation();
         View arrow=CursorOverlay.arrow(this,panel.scale/100f);
         int side=arrow.getLayoutParams().width;
         arrow.layout(0,0,side,side);
@@ -163,6 +163,11 @@ public final class XdesxActivity extends Activity implements DisplayManager.Disp
                             error(getString(com.termux.x11.app.R.string.xu_toolbar_unavailable));
                             exit.run();
                         });
+                        Display current=displays.getDisplay(target);
+                        if (current!=null) {
+                            android.graphics.Point now=outputSize(current);
+                            updateFullscreenGeometry(now, enteringRotation!=current.getRotation());
+                        }
                     }
                 }
                 syncDesktopKeys();
@@ -343,6 +348,7 @@ public final class XdesxActivity extends Activity implements DisplayManager.Disp
     private boolean phoneMode, leavePhoneRequested;
     private int phoneDisplay = -1;
     private boolean screenPressed;
+    private int lastPhoneRotation=-1;
     private void startPhoneDesktop() {
         if (external >= 0 || phoneMode || output()!=null) return;
         if (injector==null) { setup(); return; }
@@ -364,7 +370,14 @@ public final class XdesxActivity extends Activity implements DisplayManager.Disp
             getWindow().setAttributes(attrs);
         }
         android.graphics.Rect camera=new android.graphics.Rect();
-        boolean left=getDisplay().getRotation()!=Surface.ROTATION_270;
+        int rotation=getDisplay().getRotation();
+        if (lastPhoneRotation!=-1 && rotation!=lastPhoneRotation) {
+            phoneViewport.cancelGestures();
+            pad.cancel();
+            padCycle.finish(true);
+        }
+        lastPhoneRotation=rotation;
+        boolean left=rotation!=Surface.ROTATION_270;
         DisplayCutout cutout=metrics.getWindowInsets().getDisplayCutout();
         if (side && cutout!=null) {
             android.graphics.Rect l=cutout.getBoundingRectLeft(),r=cutout.getBoundingRectRight();
@@ -376,7 +389,12 @@ public final class XdesxActivity extends Activity implements DisplayManager.Disp
         column.setOrientation(side?android.widget.LinearLayout.HORIZONTAL:android.widget.LinearLayout.VERTICAL);
         // The rail is on a physical edge, independently of the phone language.
         column.setLayoutDirection(side?View.LAYOUT_DIRECTION_LTR:View.LAYOUT_DIRECTION_LOCALE);
-        pad.setVisibility(side && phoneMode ? View.GONE : View.VISIBLE);
+        int padVisibility=side && phoneMode ? View.GONE : View.VISIBLE;
+        if (padVisibility==View.GONE && pad.getVisibility()!=View.GONE) {
+            pad.cancel();
+            padCycle.finish(true);
+        }
+        pad.setVisibility(padVisibility);
         android.widget.LinearLayout.LayoutParams padParams=(android.widget.LinearLayout.LayoutParams)pad.getLayoutParams();
         int padWidth=side?0:-1, padHeight=side?-1:0;
         if(padParams.width!=padWidth || padParams.height!=padHeight){
@@ -422,14 +440,14 @@ public final class XdesxActivity extends Activity implements DisplayManager.Disp
         if (!phoneDesktopActive()) return true;
         if (fullWindow!=null && (!fullWindow.mac() || !ScreenShareActivity.beginPictureScroll(
                 external,x,y,toolbar==null?null:toolbar::coversPoint))) return false;
+        if (fullWindow==null && !placePhonePointer(x,y)) return true; // Consume a swipe beginning on the border.
         phoneScrollDisplay=external;
         phoneScrollWindow=fullWindow;
-        if (fullWindow==null) placePhonePointer(x,y);
         return true;
     }
 
-    private void placePhonePointer(float x,float y) {
-        input.warpTo(x/Math.max(1,phoneScreen.getWidth()-1),y/Math.max(1,phoneScreen.getHeight()-1));
+    private boolean placePhonePointer(float x,float y) {
+        return input.warpToDisplayPoint(external,phoneScreen.getWidth(),phoneScreen.getHeight(),x,y);
     }
 
     private void movePhoneScroll(float dx,float dy) {
@@ -462,8 +480,8 @@ public final class XdesxActivity extends Activity implements DisplayManager.Disp
                 injector.screenTouch(action,new int[]{0},new float[]{x},new float[]{y});
             } catch(RemoteException e){error(e.toString());}
         } else if (action==MotionEvent.ACTION_DOWN || screenPressed) {
-            input.warpTo(Math.max(0,Math.min(1,x/Math.max(1,phoneScreen.getWidth()-1))),
-                    Math.max(0,Math.min(1,y/Math.max(1,phoneScreen.getHeight()-1))));
+            boolean placed=placePhonePointer(x,y);
+            if (action==MotionEvent.ACTION_DOWN && !placed) return;
             if (action==MotionEvent.ACTION_DOWN) {input.button(1,true);screenPressed=true;}
             if (action==MotionEvent.ACTION_UP) {input.button(1,false);screenPressed=false;}
         }
@@ -583,8 +601,7 @@ public final class XdesxActivity extends Activity implements DisplayManager.Disp
             public void contextClick(float x,float y){
                 if (!phoneDesktopActive()) return;
                 if (fullWindow==null) {
-                    placePhonePointer(x,y);
-                    input.click(3);
+                    if (placePhonePointer(x,y)) input.click(3);
                 } else if (fullWindow.mac()) {
                     ScreenShareActivity.pictureContextClick(external,x,y,toolbar==null?null:toolbar::coversPoint);
                 }
@@ -603,6 +620,7 @@ public final class XdesxActivity extends Activity implements DisplayManager.Disp
             public void surfaceCreated(SurfaceHolder h) {}
             public void surfaceChanged(SurfaceHolder h,int format,int w,int height){phoneSurface(h.getSurface(),w,height);}
             public void surfaceDestroyed(SurfaceHolder h){
+                phoneViewport.cancelGestures();
                 if(screenPressed){input.button(1,false);screenPressed=false;}
                 if(phoneDisplay>=0 && injector!=null) try { injector.setVirtualDisplaySurface(phoneDisplay,null); }
                 catch(RemoteException | RuntimeException e){Log.w("XDesX","detach phone surface",e);}
@@ -942,15 +960,37 @@ public final class XdesxActivity extends Activity implements DisplayManager.Disp
         } catch(RemoteException e){error(e.toString());}
         armPhoneTimeout();
     }
-    private void applyDisplay() {
-        Display d=displays.getDisplay(external);
-        if (d==null) return;
+    private int geometryDisplay=-1, geometryWidth, geometryHeight, geometryRotation;
+    private android.graphics.Point outputSize(Display d) {
         android.graphics.Point px=new android.graphics.Point();
         d.getRealSize(px);
         // VirtualDisplay.resize posts a display notification asynchronously. Its old dimensions
         // can still be visible here, especially on rotation. The surface is already laid out.
         if (phoneMode && phoneScreen.getWidth()>0 && phoneScreen.getHeight()>0)
             px.set(phoneScreen.getWidth(),phoneScreen.getHeight());
+        return px;
+    }
+    private void updateFullscreenGeometry(android.graphics.Point px,boolean rotated) {
+        if (switching || fullWindow==null || injector==null) return;
+        try { injector.resizeXdesxFullscreen(fullWindow.displayId(),external,px.x,px.y,rotated); }
+        catch(RemoteException e){Log.w("XDesX","resize fullscreen input",e);}
+    }
+    private void applyDisplay() { applyDisplay(false); }
+    private void applyDisplay(boolean onlyGeometryChanges) {
+        Display d=displays.getDisplay(external);
+        if (d==null) return;
+        android.graphics.Point px=outputSize(d);
+        if(px.x<=0 || px.y<=0)return;
+        int rotation=d.getRotation();
+        boolean same=external==geometryDisplay;
+        boolean rotated=same && rotation!=geometryRotation;
+        boolean changed=!same || rotated || px.x!=geometryWidth || px.y!=geometryHeight;
+        if (onlyGeometryChanges && !changed) return;
+        geometryDisplay=external; geometryWidth=px.x; geometryHeight=px.y; geometryRotation=rotation;
+        if (changed) {
+            if (toolbar!=null) toolbar.geometryChanged();
+            updateFullscreenGeometry(px,rotated);
+        }
         Prefs prefs=((LorieApp)getApplication()).getPrefs(createDisplayContext(d));
         int w=Math.max(1,Math.round(px.x*panel.render/100f)), h=Math.max(1,Math.round(px.y*panel.render/100f));
         prefs.displayResolutionMode.put("custom");
@@ -959,6 +999,9 @@ public final class XdesxActivity extends Activity implements DisplayManager.Disp
         int dpi=Math.round(96*panel.scale/100f);
         prefs.putInt("xdeskDpi",dpi);
         DesktopScale.applyDpi(dpi);
+        MainActivity host=MainActivity.getInstance("");
+        if(host!=null && host.getDisplay()!=null && host.getDisplay().getDisplayId()==external)
+            host.onPreferencesChanged("displayResolutionCustom");
         Log.i("XDesX","panel scale="+panel.scale+" render="+w+"x"+h);
     }
     private void chooseWallpaper() {
@@ -1146,6 +1189,7 @@ public final class XdesxActivity extends Activity implements DisplayManager.Disp
     }
     public void onDisplayAdded(int id) { place(); }
     public void onDisplayChanged(int id) {
+        if(id==external && external>0 && panel!=null) applyDisplay(true);
         if (controls!=null && getDisplay()!=null && id==getDisplay().getDisplayId()) sizePhoneScreen();
     }
     public void onDisplayRemoved(int id) {

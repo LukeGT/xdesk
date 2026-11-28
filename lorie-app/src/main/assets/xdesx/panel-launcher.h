@@ -1,10 +1,16 @@
 // The launcher and its thumbnails live only while the menu window is open.
 typedef struct {
     Panel *panel;
-    GtkWidget *popup, *grid, *search, *empty;
+    GtkWidget *popup, *grid, *search, *empty, *scroll;
     int tab;
     GKeyFile *favorites;
 } Launcher;
+
+static void size_launcher(Panel *p, GtkWidget *scroll) {
+    GdkScreen *screen=gtk_widget_get_screen(scroll);
+    gtk_widget_set_size_request(scroll,MAX(1,MIN(gdk_screen_get_width(screen)-48,520*p->scale/100)),
+                                MAX(1,MIN(gdk_screen_get_height(screen)*2/3,390*p->scale/100)));
+}
 
 static gboolean matches_app(GtkFlowBoxChild *child,gpointer data) {
     Launcher *l=data;
@@ -163,7 +169,8 @@ static void main_menu(GtkWidget *button,Panel *p) {
     gtk_box_pack_start(GTK_BOX(section),content,TRUE,TRUE,0);
     GtkWidget *scroll=gtk_scrolled_window_new(NULL,NULL);
     gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(scroll),GTK_POLICY_NEVER,GTK_POLICY_AUTOMATIC);
-    gtk_widget_set_size_request(scroll,MIN(wnck_screen_get_width(p->screen)-48,520*p->scale/100),MIN(wnck_screen_get_height(p->screen)*2/3,390*p->scale/100));
+    l->scroll=scroll;
+    size_launcher(p,scroll);
     l->empty=gtk_label_new(NULL);gtk_box_pack_start(GTK_BOX(content),l->empty,FALSE,FALSE,4);
     l->grid=gtk_flow_box_new();
     gtk_flow_box_set_selection_mode(GTK_FLOW_BOX(l->grid),GTK_SELECTION_NONE);

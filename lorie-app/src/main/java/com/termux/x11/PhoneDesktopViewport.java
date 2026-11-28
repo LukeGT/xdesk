@@ -56,6 +56,17 @@ final class PhoneDesktopViewport extends FrameLayout {
                 ViewConfiguration.getLongPressTimeout(),ViewConfiguration.getDoubleTapTimeout());
     }
 
+    @Override protected void onLayout(boolean changed,int l,int t,int r,int b) {
+        // A 180-degree turn can move the control rail to the opposite edge without changing viewport size.
+        if (changed && laidOut && (l!=layoutLeft || t!=layoutTop)) cancelGestures();
+        layoutLeft=l;
+        layoutTop=t;
+        laidOut=true;
+        super.onLayout(changed,l,t,r,b);
+    }
+    private int layoutLeft,layoutTop;
+    private boolean laidOut;
+
     @Override public boolean onInterceptTouchEvent(MotionEvent event) { return true; }
 
     @Override protected void onSizeChanged(int w,int h,int oldW,int oldH) {

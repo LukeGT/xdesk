@@ -396,6 +396,18 @@ static gboolean bell_draw(GtkWidget *art,cairo_t *cr,Panel *p){
     if(p->notify_unread){cairo_set_source_rgb(cr,.82,.23,.21);cairo_arc(cr,17,5,3,0,2*G_PI);cairo_fill(cr);}
     return FALSE;
 }
+static void size_notification_popup(Panel *p,GtkWidget *button,GtkWidget *w) {
+    GtkWidget *bar=gtk_widget_get_toplevel(button);
+    GdkWindow *bar_window=gtk_widget_get_window(bar);
+    GdkMonitor *monitor=gdk_display_get_monitor_at_window(gtk_widget_get_display(bar),bar_window);
+    GdkRectangle screen;
+    gdk_monitor_get_geometry(monitor,&screen);
+    int bar_y=0;
+    gdk_window_get_origin(bar_window,NULL,&bar_y);
+    int top=bar_y+gtk_widget_get_allocated_height(bar);
+    gtk_widget_set_size_request(w,MIN(screen.width,400*p->scale/100),
+                                MAX(1,screen.y+screen.height-top));
+}
 static void show_notifications(GtkWidget *button,Panel *p){
     if(p->notification_popup){gtk_widget_hide(p->notification_popup);return;}
     if(p->launcher)gtk_widget_hide(p->launcher);
@@ -410,17 +422,8 @@ static void show_notifications(GtkWidget *button,Panel *p){
     g_object_set_data_full(G_OBJECT(w),"notify-page",v,notify_page_free);
     g_signal_connect(w,"destroy",G_CALLBACK(notify_shutdown),v);
     g_signal_connect(w,"map",G_CALLBACK(notify_mapped),v);
-    GtkWidget *bar=gtk_widget_get_toplevel(button);
-    GdkWindow *bar_window=gtk_widget_get_window(bar);
-    GdkMonitor *monitor=gdk_display_get_monitor_at_window(gtk_widget_get_display(bar),bar_window);
-    GdkRectangle screen;
-    gdk_monitor_get_geometry(monitor,&screen);
-    int bar_y=0;
-    gdk_window_get_origin(bar_window,NULL,&bar_y);
-    int top=bar_y+gtk_widget_get_allocated_height(bar);
+    size_notification_popup(p,button,w);
     GtkWidget *body=gtk_box_new(GTK_ORIENTATION_VERTICAL,8);
-    gtk_widget_set_size_request(w,MIN(screen.width,400*p->scale/100),
-                                MAX(1,screen.y+screen.height-top));
     gtk_container_set_border_width(GTK_CONTAINER(body),12*p->scale/100);
     gtk_container_add(GTK_CONTAINER(w),body);
     GtkWidget *clear=v->clear=notify_inline(T("清除全部"),T("清除全部"),G_CALLBACK(notify_ask_clear),v);

@@ -195,6 +195,31 @@ static void popup(GtkWidget *menu,GtkWidget *button) {
     gtk_menu_popup_at_widget(GTK_MENU(menu),button,GDK_GRAVITY_SOUTH_WEST,GDK_GRAVITY_NORTH_WEST,NULL);
 }
 #include "panel-launcher.h"
+static void reposition_popup(GtkWidget *popup,GtkWidget *button) {
+    XfcePanelPlugin *plugin=XFCE_PANEL_PLUGIN(gtk_widget_get_ancestor(button,XFCE_TYPE_PANEL_PLUGIN));
+    gint x,y;
+    gtk_window_resize(GTK_WINDOW(popup),1,1);
+    xfce_panel_plugin_position_widget(plugin,popup,button,&x,&y);
+    gtk_window_move(GTK_WINDOW(popup),x,y);
+}
+
+static void panel_screen_size(GdkScreen *screen,Panel *p) {
+    paint_wallpaper(p);
+    if (p->fullscreen_bar) {
+        int width=MAX(100,136*p->scale/100);
+        gtk_window_move(GTK_WINDOW(p->fullscreen_bar),(gdk_screen_get_width(screen)-width)/2,0);
+    }
+    if (p->notification_popup) {
+        size_notification_popup(p,p->bell,p->notification_popup);
+        reposition_popup(p->notification_popup,p->bell);
+    }
+    if (p->launcher) {
+        Launcher *l=g_object_get_data(G_OBJECT(p->launcher),"launcher");
+        if (l && l->scroll) size_launcher(p,l->scroll);
+        reposition_popup(p->launcher,p->main_button);
+    }
+}
+
 static void activate_window(GtkWidget *i,WnckWindow *w) {
     WnckWorkspace *ws=wnck_window_get_workspace(w);
     if (ws) wnck_workspace_activate(ws,gtk_get_current_event_time());
@@ -401,7 +426,7 @@ static void construct(XfcePanelPlugin *plugin) {
     g_signal_connect(p->screen,"window-opened",G_CALLBACK(watch_window),p);
     for(GList *l=wnck_screen_get_windows(p->screen);l;l=l->next) watch_window(p->screen,l->data,p);
     paint_wallpaper(p);watch_cursor(p);
-    g_signal_connect(gdk_screen_get_default(),"size-changed",G_CALLBACK(wallpaper_size),p);
+    g_signal_connect(gdk_screen_get_default(),"size-changed",G_CALLBACK(panel_screen_size),p);
     gtk_widget_show_all(bar);
     gtk_widget_set_no_show_all(p->task_scroll,TRUE);
     gtk_widget_set_no_show_all(p->separator,TRUE);

@@ -124,8 +124,8 @@ final class XdesxFullscreenBar {
 
     // Route the Mac touchpad click to the same control as a physical pointer.
     boolean padEvent(int x, int y, int op, int button, boolean down) {
-        int width = windows.getCurrentWindowMetrics().getBounds().width();
-        boolean near = Math.abs(x - width / 2) <= edge.getLayoutParams().width / 2;
+        edge.getLocationOnScreen(padOrigin);
+        boolean near = edgeAttached && x >= padOrigin[0] && x < padOrigin[0] + edge.getWidth();
         View hit = null;
         if (attached) {
             bar.getLocationOnScreen(padOrigin);
@@ -144,6 +144,14 @@ final class XdesxFullscreenBar {
         if (pressed == null) return false;
         if (hit == pressed) pressed.performClick();
         return true;
+    }
+
+    synchronized void geometryChanged() {
+        padPressed = null;
+        zone = -1;
+        ui.removeCallbacks(show);
+        ui.removeCallbacks(hide);
+        hide();
     }
 
     synchronized void gameMode(boolean active) {

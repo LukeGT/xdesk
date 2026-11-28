@@ -71,6 +71,28 @@ final class DesktopInput implements InputSink {
         if (s.x > 0 && s.y > 0) v.sendMouseEvent(x * (s.x - 1), y * (s.y - 1), InputStub.BUTTON_UNDEFINED, false, false);
     }
 
+    private final android.graphics.Point displayPixels = new android.graphics.Point();
+    private final int[] viewOrigin = new int[2];
+    private final float[] viewPoint = new float[2];
+
+    /** The phone viewport already removed its own pan/zoom; remove the X renderer's letterbox and crop too. */
+    boolean warpToDisplayPoint(int displayId,int surfaceWidth,int surfaceHeight,float x,float y) {
+        LorieView v=view();
+        android.view.Display d=v==null ? null : v.getDisplay();
+        if (d==null || d.getDisplayId()!=displayId) return false;
+        d.getRealSize(displayPixels);
+        // VirtualDisplay.resize and the task relayout arrive separately. A touch in the old orientation
+        // must not reach a different spot while SurfaceFlinger is replacing the buffers.
+        if (displayPixels.x!=surfaceWidth || displayPixels.y!=surfaceHeight) return false;
+        v.getLocationOnScreen(viewOrigin);
+        viewPoint[0]=x-viewOrigin[0];
+        viewPoint[1]=y-viewOrigin[1];
+        if (!v.mapViewPointToDesktop(viewPoint)) return false;
+        setCursorHidden(v,false);
+        v.sendMouseEvent(viewPoint[0],viewPoint[1],InputStub.BUTTON_UNDEFINED,false,false);
+        return true;
+    }
+
     /** The X server's own pointer, as the renderer last had it: a move just sent may not be in it yet. */
     @Override public boolean pointerPlace(float[] out) {
         LorieView v = view();

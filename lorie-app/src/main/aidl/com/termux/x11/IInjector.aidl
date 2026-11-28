@@ -139,4 +139,5 @@ interface IInjector {
     boolean routeXdesxReceiver(int display) = 78;
     boolean xdesxLinearFullscreenPad(int display, boolean enable) = 80;
     boolean movePhoneDesktop(int source, int target, int task) = 77;
+    oneway void resizeXdesxFullscreen(int window,int target,int width,int height,boolean rotated) = 81;
 }

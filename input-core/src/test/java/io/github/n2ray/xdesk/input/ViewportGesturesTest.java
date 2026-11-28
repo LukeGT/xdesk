@@ -96,6 +96,39 @@ public class ViewportGesturesTest implements ViewportGestures.Target {
         assertEquals(1,cycles); assertEquals(1,finishes);
     }
 
+    @Test public void geometryChangeDiscardsQueuedWheelAndDoesNotClickOnOldLift() {
+        e(0,Touches.DOWN,0,20);
+        e(10,Touches.MOVE,0,40);
+        gestures.cancel(); // The viewport moved before the scheduled wheel frame.
+        e(16,Touches.UP,0,40);
+        clock.advance(800);
+        assertEquals(0,dx,0);
+        assertEquals(1,ends);
+        assertEquals(0,downs);
+        e(810,Touches.DOWN,0,60);
+        e(820,Touches.UP,0,60);
+        assertEquals(1,downs);
+        assertEquals(60,clickX,0);
+    }
+
+    @Test public void surfaceLossDisarmsPendingHoldAndStopsActiveFling() {
+        e(0,Touches.DOWN,0,30);
+        gestures.cancel();
+        clock.advance(500);
+        assertEquals(0,downs);
+        e(510,Touches.DOWN,0,0);
+        e(526,Touches.MOVE,0,20);
+        e(542,Touches.MOVE,0,40);
+        e(558,Touches.UP,0,60);
+        clock.advance(600);
+        assertTrue(dx>60);
+        gestures.cancel();
+        float atLoss=dx;
+        clock.advance(850);
+        assertEquals(atLoss,dx,0);
+        assertEquals(1,ends);
+    }
+
     @Test public void nativeAppKeepsDirectTouchAndPinchInsteadOfWheel() {
         desktop=cycleAllowed=false;
         e(0,Touches.DOWN,0,20); e(20,Touches.MOVE,0,44); e(30,Touches.UP,0,50);

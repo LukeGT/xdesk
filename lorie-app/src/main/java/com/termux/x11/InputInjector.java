@@ -183,6 +183,26 @@ final class InputInjector {
         y = first ? h / 2f : Math.min(y, h - 1);
     }
 
+    void resizeFullscreen(int id,int w,int h,boolean rotated) throws ReflectiveOperationException, InterruptedException {
+        if (id!=display || w<=0 || h<=0 || (!rotated && w==width && h==height)) return;
+        pendingButton=0;
+        endSwipe();
+        cancelTouch();
+        for(int bit:ALL_BUTTONS) if((buttons & bit)!=0) button(bit,false);
+        x=scaleCoordinate(x,width,w);
+        y=scaleCoordinate(y,height,h);
+        width=w;
+        height=h;
+        pushingEdge=0;
+        pushX=pushY=0;
+        cursor.onCursor((int)x,(int)y);
+    }
+
+    static float scaleCoordinate(float position,int oldSize,int newSize) {
+        if(oldSize<=1 || newSize<=1)return 0;
+        return Math.max(0,Math.min(newSize-1,position/(oldSize-1)*(newSize-1)));
+    }
+
     int width() {
         return width;
     }

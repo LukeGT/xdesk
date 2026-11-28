@@ -30,7 +30,6 @@ static void paint_wallpaper(Panel *p) {
     if(p->wallpaper) XFreePixmap(d,p->wallpaper);
     p->wallpaper=pix;g_free(mode);
 }
-static void wallpaper_size(GdkScreen *screen,Panel *p){paint_wallpaper(p);}
 static void wallpaper_choice(GtkButton *button,Panel *p){
     const char *mode=g_object_get_data(G_OBJECT(button),"mode");
     if(!strcmp(mode,"pick")) {action("wallpaper-pick");return;}

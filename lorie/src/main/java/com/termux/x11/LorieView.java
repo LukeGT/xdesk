@@ -109,7 +109,7 @@ public class LorieView extends SurfaceView implements InputStub {
                 .setComposingText(-1,null).setSelectionRange(imeSelection,imeSelection);
         Matrix sourceToView=new Matrix();
         if (caretHeight>0 && inputViewport.width()>0 && inputViewport.height()>0 &&
-                inputSourceWidth>0 && inputSourceHeight>0 && getInputTransform().invert(sourceToView)) {
+                inputSourceWidth>0 && inputSourceHeight>0 && inputTransform.invert(sourceToView)) {
             int[] offset=new int[2];
             getLocationOnScreen(offset);
             sourceToView.postTranslate(offset[0],offset[1]);
@@ -462,18 +462,27 @@ public class LorieView extends SurfaceView implements InputStub {
         p.set(rounded == 1360 && height == 768 ? 1366 : rounded, height);
     }
 
-    private Matrix getInputTransform() {
-        inputTransform.reset();
-        inputTransform.postTranslate(-inputViewport.left, -inputViewport.top);
-        inputTransform.postScale(inputSourceWidth / (float) inputViewport.width(), inputSourceHeight / (float) inputViewport.height());
-        inputTransform.postTranslate(inputSourceLeft, inputSourceTop);
-        return new Matrix(inputTransform);
-    }
-
     private void updateInputTransform() {
+        inputTransform.reset();
+        if (inputViewport.width()>0 && inputViewport.height()>0) {
+            inputTransform.postTranslate(-inputViewport.left, -inputViewport.top);
+            inputTransform.postScale(inputSourceWidth / inputViewport.width(), inputSourceHeight / inputViewport.height());
+            inputTransform.postTranslate(inputSourceLeft, inputSourceTop);
+        }
         if (caretHeight>0) reportCurrentDesktopCaret();
         if (mCallback != null)
-            mCallback.inputTransformChanged(p.x, p.y, getInputTransform());
+            mCallback.inputTransformChanged(p.x, p.y, new Matrix(inputTransform));
+    }
+
+    /** Map a point from this view to the visible part of X using the renderer's current input transform. */
+    public boolean mapViewPointToDesktop(float[] point) {
+        if (inputSourceWidth <= 0 || inputSourceHeight <= 0 || p.x < 1 || p.y < 1 ||
+                point[0] < inputViewport.left || point[0] >= inputViewport.right ||
+                point[1] < inputViewport.top || point[1] >= inputViewport.bottom) return false;
+        inputTransform.mapPoints(point);
+        point[0] = Math.max(0, Math.min(p.x-1,point[0]));
+        point[1] = Math.max(0, Math.min(p.y-1,point[1]));
+        return true;
     }
 
     private static volatile int cappedDisplay = Display.INVALID_DISPLAY;

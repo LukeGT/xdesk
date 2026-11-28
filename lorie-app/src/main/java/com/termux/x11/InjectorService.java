@@ -1254,6 +1254,13 @@ public class InjectorService extends IInjector.Stub {
         });
     }
 
+    @Override public void resizeXdesxFullscreen(int window,int target,int width,int height,boolean rotated) {
+        post(() -> {
+            if (!sessionOver && target==xdesxNativeDisplay && window==xdesxFullscreenWindow)
+                injector.resizeFullscreen(target,width,height,rotated);
+        });
+    }
+
     @Override public String desktopNightMode(String mode) {
         boolean read="read".equals(mode);
         if(!read && !validNightMode(mode))return null;
