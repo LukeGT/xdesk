@@ -118,7 +118,7 @@ final class PhoneFunctionKeys extends LinearLayout {
     private void addText(String literal, Consumer<String> insertText){
         TextView key=new TextView(getContext());
         key.setText(literal);key.setGravity(Gravity.CENTER);key.setTextSize(14);
-        key.setFocusable(false);key.setOnClickListener(v -> insertText.accept(literal));
+        key.setFocusable(false);key.setOnClickListener(v -> { tick(v); insertText.accept(literal); });
         catalog.put(literal,key);
     }
     List<String> editorKeys(boolean active){
@@ -176,6 +176,9 @@ final class PhoneFunctionKeys extends LinearLayout {
         }else{setX(left);setY(pad.getTop());}
     }
     void release(){for(Key k:keys.values()){k.removeCallbacks(k.hold);k.up();k.tracking=false;k.sticky=false;k.paint();}}
+    private static void tick(View key) {
+        key.performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK);
+    }
     void chordUsed(){for(Key k:keys.values())if(k.sticky){k.sticky=false;k.up();k.paint();}}
     private void promoteModifiers(Key except){
         for(Key k:keys.values())if(k!=except && k.modifier && k.tracking && !k.held){k.removeCallbacks(k.hold);k.startHold();}
@@ -191,9 +194,10 @@ final class PhoneFunctionKeys extends LinearLayout {
         void paint(){setTextColor(dark?Color.WHITE:Color.BLACK);setBackgroundColor(down?0x665990db:Color.TRANSPARENT);setSelected(down);}
         void press(){if(!down){sink.key(scan,true);down=true;}paint();}
         void up(){if(down){sink.key(scan,false);down=false;}paint();}
-        void startHold(){if(tracking){if(!modifier)promoteModifiers(this);held=true;sticky=false;press();getParent().requestDisallowInterceptTouchEvent(true);}}
+        void startHold(){if(tracking && !held){tick(this);if(!modifier)promoteModifiers(this);held=true;sticky=false;press();getParent().requestDisallowInterceptTouchEvent(true);}}
         @Override public boolean performClick(){
             super.performClick();
+            tick(this);
             promoteModifiers(this);
             if(modifier){sticky=!sticky;if(sticky)press();else up();}
             else{press();up();chordUsed();}

@@ -108,6 +108,7 @@ public final class XdesxActivity extends Activity implements DisplayManager.Disp
     }
     private void toggleWindow(XdesxWindow w) {
         padCycle.finish(true);
+        if (pad!=null) pad.cancel();
         Display d=displays.getDisplay(external);
         if (w==null) return;
         if (d==null || switching || (fullWindow!=null && fullWindow!=w)) {
@@ -1020,7 +1021,7 @@ public final class XdesxActivity extends Activity implements DisplayManager.Disp
         if (controls!=null && getDisplay()!=null && id==getDisplay().getDisplayId()) sizePhoneScreen();
     }
     public void onDisplayRemoved(int id) {
-        if (id==external) padCycle.finish(true);
+        if (id==external) { padCycle.finish(true); if (pad!=null) pad.cancel(); }
         if(id==castDisplay){
             castDisplay=Display.INVALID_DISPLAY;
             if(external!=id)return;
@@ -1142,6 +1143,7 @@ public final class XdesxActivity extends Activity implements DisplayManager.Disp
     }
     @Override protected void onPause() {
         padCycle.finish(true);
+        if (pad!=null) pad.cancel();
         if(functionKeys!=null)functionKeys.release();
         if(phoneViewport!=null)phoneViewport.cancelGestures();
         phoneResumed=false; touching=false; waking=false;

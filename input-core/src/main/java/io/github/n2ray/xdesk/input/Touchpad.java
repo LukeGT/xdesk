@@ -22,7 +22,7 @@ package io.github.n2ray.xdesk.input;
  */
 public final class Touchpad {
     private static final int IDLE = 0, ONE = 1, CURSOR = 2, LONG_ARMED = 3, TAP_ARMED = 4, DRAG = 5, TWO = 6, SCROLL = 7,
-        PINCH = 8, MULTI = 9, SWITCHING = 10, DONE = 11;
+        PINCH = 8, MULTI = 9, SWITCHING = 10, DONE = 11, THREE_DRAG = 12;
     /** Sideways travel of three fingers that starts app switching, and each further step. */
     private static final float SWITCH_START_DP = 40, SWITCH_STEP_DP = 80;
     /** Span change that makes two fingers a pinch, and the ratio of one zoom step. */
@@ -67,6 +67,14 @@ public final class Touchpad {
     private float twoAX, twoAY, twoBX, twoBY;
     // App switching
     private float switchFromX;
+    private long threeRestAt = -1;
+    private float threeStartX, threeStartY;
+    private static final long THREE_DRAG_HOLD_MS = 300;
+
+    private void endThreeDrag() {
+        out.button(Input.LEFT, false);
+        state = DONE;
+    }
     // Momentum
     private boolean coasting;
     private long coastAt;
@@ -135,6 +143,8 @@ public final class Touchpad {
                 onMove(t);
                 break;
             case Touches.POINTER_UP:
+                threeRestAt = -1;
+                if (state == THREE_DRAG) endThreeDrag();
                 feedMulti(t);
                 decided(multi.up(t.id[t.index], t.x[t.index] / d, t.y[t.index] / d, t.time));
                 fingers = t.count - 1;
@@ -162,6 +172,8 @@ public final class Touchpad {
         float d = tuning.density;
         scheduler.cancel(longPress);
         stopMomentum();
+        threeRestAt = -1;
+        if (state == THREE_DRAG) endThreeDrag();
         fingers = t.count;
         if (fingers > maxFingers) maxFingers = fingers;
         boolean silenced = multi.down(t.id[t.index], t.x[t.index] / d, t.y[t.index] / d, t.time, state == DRAG);
@@ -188,6 +200,12 @@ public final class Touchpad {
         }
         if (before == SCROLL && state != SCROLL) emitScroll(Input.END, 0, 0);
         rebase = true;
+        if (tuning.desktopPad && state == MULTI && !multi.isDone() && fingers == 3) {
+            threeRestAt = t.time;
+            threeStartX = t.centroidX();
+            threeStartY = t.centroidY();
+            setLast(t);
+        }
     }
 
     private void feedMulti(Touches t) {
@@ -229,6 +247,7 @@ public final class Touchpad {
                 moveCursor(dx, dy, interval);
                 break;
             case CURSOR:
+            case THREE_DRAG:
             case DRAG:
                 moveCursor(dx, dy, interval);
                 break;
@@ -268,6 +287,18 @@ public final class Touchpad {
                 pinch(t);
                 break;
             case MULTI:
+                if (threeRestAt >= 0 && Math.hypot(x-threeStartX, y-threeStartY) >= d*tuning.slopDp) {
+                    boolean rested = t.time-threeRestAt >= THREE_DRAG_HOLD_MS;
+                    threeRestAt = -1;
+                    if (rested) {
+                        multi.finish();
+                        gestured = true;
+                        state = THREE_DRAG;
+                        out.button(Input.LEFT, true);
+                        out.feedback(Input.FEEDBACK_GESTURE);
+                        break;
+                    }
+                }
                 maybeSwitch();
                 break;
             case SWITCHING:
@@ -523,6 +554,7 @@ public final class Touchpad {
 
     private void lifted(Touches t) {
         switch (state) {
+            case THREE_DRAG:
             case DRAG:
                 out.button(Input.LEFT, false);
                 lastTapUp = Long.MIN_VALUE / 2;
@@ -564,8 +596,9 @@ public final class Touchpad {
 
     /** The stroke cannot finish (§2 cancel): whatever it holds goes up, without a click. */
     public void cancel() {
+        threeRestAt = -1;
         scheduler.cancel(longPress);
-        if (state == DRAG) out.button(Input.LEFT, false);
+        if (state == DRAG || state == THREE_DRAG) out.button(Input.LEFT, false);
         else if (state == SCROLL) emitScroll(Input.END, 0, 0);
         else if (state == SWITCHING) out.action(Input.SWITCH_APP, 0);
         stopMomentum();

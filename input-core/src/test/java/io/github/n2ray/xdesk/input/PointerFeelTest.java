@@ -67,6 +67,25 @@ public class PointerFeelTest {
         }
     }
 
+    @Test public void threeFingerDragNeedsARestAndReleasesOnLiftOrCancel() {
+        for (boolean cancel : new boolean[]{false,true}) {
+            Tuning t = new Tuning();
+            t.desktopPad = true;
+            t.systemPointerAcceleration = true;
+            Recorder rec = new Recorder();
+            Touchpad pad = new Touchpad(t, new FakeScheduler(), rec);
+            Touches e = new Touches();
+            pad.onTouch(e.set(Touches.DOWN,0,0).pointer(0,0,0));
+            pad.onTouch(e.set(Touches.POINTER_DOWN,1,10).pointer(0,0,0).pointer(1,30,0));
+            pad.onTouch(e.set(Touches.POINTER_DOWN,2,20).pointer(0,0,0).pointer(1,30,0).pointer(2,60,0));
+            pad.onTouch(e.set(Touches.MOVE,0,350).pointer(0,12,0).pointer(1,42,0).pointer(2,72,0));
+            pad.onTouch(e.set(Touches.MOVE,0,380).pointer(0,20,0).pointer(1,50,0).pointer(2,80,0));
+            if (!cancel) pad.onTouch(e.set(Touches.POINTER_UP,2,400).pointer(0,20,0).pointer(1,50,0).pointer(2,80,0));
+            pad.cancel();
+            assertEquals(java.util.Arrays.asList("button 1 down","move 8 0","button 1 up"),rec.raw);
+        }
+    }
+
     @Test public void desktopDragStartsAtTheRestingCursor() {
         Tuning t = new Tuning();
         t.desktopPad = true;
