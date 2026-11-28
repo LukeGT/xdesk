@@ -1440,6 +1440,7 @@ public class InjectorService extends IInjector.Stub {
         post(() -> {
             synchronized (appDisplays) {
                 boolean hardware=ImePlacement.hasPhysicalKeyboard();
+                for (InputInjector target:windowInputs.values()) target.refreshKeyboardLayout();
                 for (VirtualDisplay vd:appDisplays.values()) {
                     android.view.Display display=vd.getDisplay();
                     if (display!=null && display.getDisplayId()!=phoneImeDisplay && display.getName().startsWith("XDesX ")

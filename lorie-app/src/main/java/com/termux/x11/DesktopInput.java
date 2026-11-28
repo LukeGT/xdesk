@@ -144,6 +144,21 @@ final class DesktopInput implements InputSink {
     private boolean linuxRightAlt, linuxRightAltUsed;
     private final HashMap<Integer,Integer> linuxLevelThree = new HashMap<>();
 
+    void refreshLayouts() {
+        keyboards.clear();
+        for (int id : InputDevice.getDeviceIds()) {
+            InputDevice d=InputDevice.getDevice(id);
+            if (d==null || !d.isExternal() || d.isVirtual() || UhidKeyboard.owned(d.getName()) ||
+                    d.getKeyboardType()!=InputDevice.KEYBOARD_TYPE_ALPHABETIC) continue;
+            keyboards.putIfAbsent(d.getName(),id);
+            // Diagnostic samples of the configured map, never the user's keystrokes.
+            android.view.KeyCharacterMap map=d.getKeyCharacterMap();
+            int alt=KeyEvent.META_ALT_ON | KeyEvent.META_ALT_RIGHT_ON;
+            android.util.Log.i("XDesX","keyboard layout id="+id+" AltGr(Q,E)="+
+                    map.get(KeyEvent.KEYCODE_Q,alt)+","+map.get(KeyEvent.KEYCODE_E,alt));
+        }
+    }
+
     private InputDevice keyboard(String name) {
         Integer cached = keyboards.get(name);
         InputDevice device = cached == null ? null : InputDevice.getDevice(cached);

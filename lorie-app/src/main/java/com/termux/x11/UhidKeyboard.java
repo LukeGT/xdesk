@@ -42,6 +42,15 @@ final class UhidKeyboard {
     private final String layout;
     static final String WINDOW_NAME = "xdesx Window Keyboard";
     private String routedPort;
+    private int relayId=-1;
+    boolean matches(InputDevice source,int display) {
+        InputDevice relay=InputDevice.getDevice(relayId);
+        if (relay==null || !WINDOW_NAME.equals(relay.getName())) return false;
+        try {
+            return (int)InputDevice.class.getMethod("getAssociatedDisplayId").invoke(relay)==display &&
+                    sameLayout(source,relay);
+        } catch (ReflectiveOperationException e) { return false; }
+    }
     private Object inputService;
 
     static boolean owned(String name) {
@@ -76,6 +85,7 @@ final class UhidKeyboard {
                     if (d != null && WINDOW_NAME.equals(d.getName()) &&
                         (int)InputDevice.class.getMethod("getAssociatedDisplayId").invoke(d)==display &&
                         sameLayout(source,d)) {
+                        result.relayId=id;
                         result.routedPort=port;
                         result.inputService=service;
                         return result;

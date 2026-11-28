@@ -32,7 +32,10 @@ final class XdesxPanelState {
 
     private final Runnable regionChanged;
 
-    XdesxPanelState(Context context, Runnable regionChanged) {
+    private final Runnable keyboardChanged;
+
+    XdesxPanelState(Context context, Runnable regionChanged,Runnable keyboardChanged) {
+        this.keyboardChanged=keyboardChanged;
         this.regionChanged = regionChanged;
         this.context = context;
         dir = new File(context.getFilesDir(), "xd/run");
@@ -59,11 +62,13 @@ final class XdesxPanelState {
                 android.provider.Settings.Secure.DEFAULT_INPUT_METHOD), false, imeObserver);
         context.getContentResolver().registerContentObserver(android.provider.Settings.Secure.getUriFor(
                 android.provider.Settings.Secure.ENABLED_INPUT_METHODS), false, imeObserver);
+        context.getContentResolver().registerContentObserver(android.provider.Settings.Secure.getUriFor(
+                "selected_input_method_subtype"), false, imeObserver);
         refreshIme();
     }
     private String imeName = "";
     private final android.database.ContentObserver imeObserver = new android.database.ContentObserver(main) {
-        @Override public void onChange(boolean selfChange) { refreshIme(); publish(); }
+        @Override public void onChange(boolean selfChange) { refreshIme(); publish(); keyboardChanged.run(); }
     };
     private void refreshIme() {
         String id = android.provider.Settings.Secure.getString(context.getContentResolver(),

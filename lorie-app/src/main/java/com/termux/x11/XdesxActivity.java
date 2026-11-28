@@ -191,10 +191,13 @@ public final class XdesxActivity extends Activity implements DisplayManager.Disp
             && ((XdesxApp)getApplication()).desktopVisible(external);
         if(wanted==(desktopKeys!=null))return;
         input.resetCapturedKeys();
+        if (wanted) scheduleKeyboardRefresh();
         desktopKeys=wanted?new IMacKeyboard.Stub(){
             public void reset(){runOnUiThread(()->{if(desktopKeys==this)input.resetCapturedKeys();});}
             public void key(String device,int scan,int value){runOnUiThread(()->{
                 if(desktopKeys!=this || DesktopInput.view()==null)return;
+                if (value==1 && keyboardEditorPending && watchedEditor!=DesktopInput.view())
+                    refreshKeyboardLayouts.run();
                 XdesxWindow focused=XdesxWindow.focused();
                 input.capturedKey(device,scan,value,focused==null || focused.mac(),focused==null);
             });}
@@ -323,18 +326,53 @@ public final class XdesxActivity extends Activity implements DisplayManager.Disp
         return d!=null && !UhidKeyboard.owned(d.getName()) && !d.isVirtual() && d.isExternal() &&
                 d.getKeyboardType()==InputDevice.KEYBOARD_TYPE_ALPHABETIC;
     }
+    private boolean keyboardEditorPending;
+    private LorieView watchedEditor;
+    private final ViewTreeObserver.OnWindowFocusChangeListener editorFocus = focused -> {
+        if (focused && keyboardEditorPending) scheduleKeyboardRefresh();
+    };
+    private void watchKeyboardEditor(LorieView view) {
+        if (watchedEditor==view) return;
+        if (watchedEditor!=null && watchedEditor.getViewTreeObserver().isAlive())
+            watchedEditor.getViewTreeObserver().removeOnWindowFocusChangeListener(editorFocus);
+        watchedEditor=view;
+        if (view!=null) view.getViewTreeObserver().addOnWindowFocusChangeListener(editorFocus);
+    }
+    private void scheduleKeyboardRefresh() {
+        settingsHandler.removeCallbacks(refreshKeyboardLayouts);
+        settingsHandler.post(refreshKeyboardLayouts);
+    }
+    private final Runnable refreshKeyboardLayouts = this::refreshPhysicalLayouts;
+    private void refreshPhysicalLayouts() {
+        if (devices==null || isDestroyed() || isFinishing()) return;
+        LorieView view=DesktopInput.view();
+        watchKeyboardEditor(view);
+        if (keyboardEditorPending && !keyboards.isEmpty() && view!=null && view.hasFocus() &&
+                view.hasWindowFocus() && fullWindow==null && !phoneImeVisible) {
+            // Bind the already-selected Android IME to the desktop editor once.
+            view.getContext().getSystemService(android.view.inputmethod.InputMethodManager.class).restartInput(view);
+            keyboardEditorPending=false;
+        }
+        input.refreshLayouts();
+        if (injector!=null) try { injector.refreshWindowKeyboard(); }
+        catch (RemoteException e) { Log.w("XDesX","refresh physical keyboard",e); }
+    }
+    private void keyboardEnvironmentChanged() {
+        keyboardEditorPending=true;
+        scheduleKeyboardRefresh();
+    }
     @Override public void onInputDeviceAdded(int id) {
         refreshPhysicalPointer(id);
-        if (externalKeyboard(id) && keyboards.add(id) && injector!=null) {
-            try { injector.xdesxRestorePhoneIme(); injector.refreshWindowKeyboard(); }
-            catch (RemoteException e) { Log.w("XDesX","restore external IME",e); }
-        }
+        if (!externalKeyboard(id)) return;
+        boolean added=keyboards.add(id);
+        if (added && injector!=null) try { injector.xdesxRestorePhoneIme(); }
+        catch (RemoteException e) { Log.w("XDesX","restore external IME",e); }
+        if (added) keyboardEnvironmentChanged();
+        else scheduleKeyboardRefresh();
     }
     @Override public void onInputDeviceRemoved(int id) {
         refreshPhysicalPointer(id);
-        if (keyboards.remove(id) && injector!=null) {
-            try { injector.refreshWindowKeyboard(); } catch(RemoteException e) { Log.w("XDesX","keyboard removal",e); }
-        }
+        if (keyboards.remove(id)) scheduleKeyboardRefresh();
         releasePhoneKeys(id);
     }
     @Override public void onInputDeviceChanged(int id) {
@@ -496,7 +534,7 @@ public final class XdesxActivity extends Activity implements DisplayManager.Disp
             if (next==null || isDestroyed()) return;
             try {
                 next.attach(fullscreenEvents,getPackageName());
-                injector=next; ((XdesxApp)getApplication()).clipboardInjector(next); place(); routeDesktop(); syncDesktopKeys();
+                injector=next; ((XdesxApp)getApplication()).clipboardInjector(next); place(); routeDesktop(); syncDesktopKeys(); keyboardEnvironmentChanged();
             } catch(RemoteException e) { error(e.toString()); }
         }
         public void onServiceDisconnected(ComponentName name) { injector = null; ((XdesxApp)getApplication()).clipboardInjector(null); syncDesktopKeys(); desktopNative=false;MainActivity.xdesxHardwareCursor(false);capture(); }
@@ -672,7 +710,7 @@ public final class XdesxActivity extends Activity implements DisplayManager.Disp
         });
         layout.addView(mouse,new android.widget.FrameLayout.LayoutParams(1,1));
         idleMinutes=getSharedPreferences("xdesx-phone",MODE_PRIVATE).getInt("idle-minutes",5);
-        panel=new XdesxPanelState(this, () -> { if (linux != null) linux.regionSourceChanged(); });
+        panel=new XdesxPanelState(this, () -> { if (linux != null) linux.regionSourceChanged(); }, this::keyboardEnvironmentChanged);
         pad.setMacTracking(panel.macTracking);
         functionKeys=new PhoneFunctionKeys(layout,pad,phoneViewport,this::functionKey,this::phoneText,getString(com.termux.x11.app.R.string.xu_move_keys));
         controls=new XdesxPhoneControls(this,column,functionKeys,new XdesxPhoneControls.Actions() {
@@ -733,6 +771,7 @@ public final class XdesxActivity extends Activity implements DisplayManager.Disp
             refreshPhysicalPointer(id);
             if(externalKeyboard(id)) keyboards.add(id);
         }
+        keyboardEnvironmentChanged();
         AppSession session=AppSession.get(this);
         session.addSourceObserver(activationChanged);
         session.activateIfPaired();
@@ -1109,7 +1148,10 @@ public final class XdesxActivity extends Activity implements DisplayManager.Disp
                     if (!XdesxPanelState.imeKey(info.getId()).equals(key)) continue;
                     new Thread(() -> {
                         try {
-                            if (service.selectDesktopIme(info.getId())) return;
+                            if (service.selectDesktopIme(info.getId())) {
+                                runOnUiThread(this::keyboardEnvironmentChanged);
+                                return;
+                            }
                         } catch (android.os.RemoteException e) { android.util.Log.w("XDesX","IME selection",e); }
                         runOnUiThread(() -> panelAction("ime-picker"));
                     }, "xdesx-ime-select").start();
@@ -1433,6 +1475,8 @@ public final class XdesxActivity extends Activity implements DisplayManager.Disp
         displays.unregisterDisplayListener(this);
         ((XdesxApp)getApplication()).phoneDesktopId=-1;
         devices.unregisterInputDeviceListener(this);
+        watchKeyboardEditor(null);
+        settingsHandler.removeCallbacks(refreshKeyboardLayouts);
         if (linux != null) linux.close();
         if(runtime!=null) runtime.close();
         MainActivity.xdesxHardwareCursor(false);

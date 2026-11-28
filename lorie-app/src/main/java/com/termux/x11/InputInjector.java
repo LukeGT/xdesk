@@ -701,6 +701,9 @@ final class InputInjector {
 
     private UhidKeyboard windowKeyboard;
     private int windowKeyboardSource = -1;
+    private boolean checkWindowLayout;
+    void refreshKeyboardLayout() { checkWindowLayout=true; }
+
     private final java.util.HashSet<Integer> windowKeys = new java.util.HashSet<>();
 
     /** The X client packs its active XKB locks above the scan so they survive a focus or device change. */
@@ -711,6 +714,12 @@ final class InputInjector {
             return;
         }
         if (down && deviceId>=0 && Build.VERSION.SDK_INT>=33 && UhidKeyboard.supports(scan)) {
+            if (checkWindowLayout && windowKeys.isEmpty()) {
+                checkWindowLayout=false;
+                InputDevice source=InputDevice.getDevice(deviceId);
+                if (windowKeyboard==null || source==null || !windowKeyboard.matches(source,display))
+                    windowKeyboardSource=-1;
+            }
             if (windowKeyboardSource!=deviceId && windowKeys.isEmpty()) {
                 if (windowKeyboard!=null) windowKeyboard.close();
                 windowKeyboardSource=deviceId;
