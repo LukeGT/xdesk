@@ -114,7 +114,20 @@
  #include "transients.h"
  #include "workspaces.h"
  #include "xsync.h"
-@@ -1858,2 +1860,3 @@
+@@ -683,5 +684,12 @@
+         change_values.height = c->height;
+         XConfigureWindow (display_info->dpy, c->window, change_mask_client, &change_values);
+     }
++    /* The frame input region is a snapshot of the client and decoration shapes.
++     * A resize of an unshaped client does not send an input ShapeNotify. Take
++     * the new snapshot after both ConfigureWindow requests have reached X. */
++    if ((mask & (CWWidth | CWHeight)) || (flags & CFG_FORCE_REDRAW))
++    {
++        frameSetShapeInput (c);
++    }
+     myDisplayErrorTrapPopIgnored (display_info);
+ }
+@@ -1858,2 +1866,3 @@
              clientInitPosition (c);
 +            desktopRestorePlacement (c);
          }
