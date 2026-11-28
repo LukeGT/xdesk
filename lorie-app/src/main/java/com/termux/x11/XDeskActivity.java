@@ -1630,7 +1630,7 @@ public class XDeskActivity extends Activity {
         super.onCreate(b);
         // The built-in Linux opens its desktop here once it runs (BuiltinLinux.start)
         BuiltinLinux.attachHook = this::builtinStarted;
-        BuiltinLinux.registerDebug(this);
+        if ((this.getApplicationInfo().flags & android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0) BuiltinLinux.registerDebug(this);
         BuiltinLinux.get(this).addListener(builtinChanged);
         // Termux's X and the built-in Linux's run side by side; the window shows one (XServers)
         XServers.listener = xServers;

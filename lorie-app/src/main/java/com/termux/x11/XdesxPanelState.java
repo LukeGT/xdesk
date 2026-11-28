@@ -27,6 +27,7 @@ final class XdesxPanelState {
     boolean reverse,remember,macTracking;
     String layoutKey="default";
     int language, appearance;
+    int rotation = -1; // Only offered on a wired display with a connected controller.
     int scale = 100, render = 100;
     private boolean closed;
 
@@ -154,7 +155,7 @@ final class XdesxPanelState {
         if(effectiveLanguage==1)tooltip=tooltip.replace("移动网络","Mobile network").replace("以太网","Ethernet").replace("网络","Network").replace("离线","Offline").replace("未验证","Unverified").replace("充电","Charging").replace("电量未知","Battery unavailable").replace("电量","Battery");
         if(effectiveLanguage==3)tooltip=tooltip.replace("移动网络","行動網路").replace("以太网","乙太網路").replace("网络","網路").replace("离线","離線").replace("未验证","未驗證").replace("电","電");
         String state = scale+"\n"+render+"\n"+connection()+"     "+battery+"     "+date+"  "+
-            DateFormat.getTimeFormat(context).format(now)+"\n"+mouseSpeed+" "+padSpeed+" "+limit+" "+(reverse?1:0)+" "+(remember?1:0)+" "+opened+" "+returnSequence+" "+language+" "+effectiveLanguage+" "+appearance+" "+(dark?1:0)+" "+(macTracking?1:0)+"\n"+layoutKey+"\n"+tooltip+"\n"+imeName;
+            DateFormat.getTimeFormat(context).format(now)+"\n"+mouseSpeed+" "+padSpeed+" "+limit+" "+(reverse?1:0)+" "+(remember?1:0)+" "+opened+" "+returnSequence+" "+language+" "+effectiveLanguage+" "+appearance+" "+(dark?1:0)+" "+(macTracking?1:0)+" "+rotation+"\n"+layoutKey+"\n"+tooltip+"\n"+imeName;
         if (state.equals(previous)) return;
         Path tmp = new File(dir,"panel-state.tmp").toPath();
         try {

@@ -55,6 +55,17 @@ public final class XdesxActivity extends Activity implements DisplayManager.Disp
     private XdesxNotifications notifications;
     private XdesxPanelState panel;
     private final Handler settingsHandler=new Handler(Looper.getMainLooper());
+    private HdmiRotation hdmiRotation;
+    private final Runnable revertRotation = () -> {
+        hdmiRotation.rollback();
+        panel.rotation=hdmiRotation.angle();
+        panel.publish();
+    };
+    private void attachRotation() {
+        if (external<=0 || panel==null) return;
+        panel.rotation=hdmiRotation.attach(displays.getDisplay(external),injector);
+        panel.publish();
+    }
     private int savedRender;
     private final Runnable revertRender=() -> {
         if (savedRender==0) return;
@@ -534,7 +545,7 @@ public final class XdesxActivity extends Activity implements DisplayManager.Disp
             if (next==null || isDestroyed()) return;
             try {
                 next.attach(fullscreenEvents,getPackageName());
-                injector=next; ((XdesxApp)getApplication()).clipboardInjector(next); place(); routeDesktop(); syncDesktopKeys(); keyboardEnvironmentChanged();
+                injector=next; attachRotation(); ((XdesxApp)getApplication()).clipboardInjector(next); place(); routeDesktop(); syncDesktopKeys(); keyboardEnvironmentChanged();
             } catch(RemoteException e) { error(e.toString()); }
         }
         public void onServiceDisconnected(ComponentName name) { injector = null; ((XdesxApp)getApplication()).clipboardInjector(null); syncDesktopKeys(); desktopNative=false;MainActivity.xdesxHardwareCursor(false);capture(); }
@@ -629,6 +640,7 @@ public final class XdesxActivity extends Activity implements DisplayManager.Disp
     @Override public void onCreate(Bundle saved) {
         applyControllerTheme();
         super.onCreate(saved);
+        hdmiRotation=new HdmiRotation(this);
         ((XdesxApp)getApplication()).observeDesktop(this::syncDesktopKeys);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         getWindow().getDecorView().setSystemUiVisibility(5894);
@@ -963,6 +975,8 @@ public final class XdesxActivity extends Activity implements DisplayManager.Disp
         routeDesktop();
         Context app=getApplicationContext();
         MainActivity.displayAllowed=id -> id==WirelessDisplay.displayId() || id==((XdesxApp)app).phoneDesktopId || TargetDisplay.allowsDesktop(app,id);
+        settingsHandler.removeCallbacks(revertRotation);
+        attachRotation();
         panel.screen(d);
         applyDisplay();
         Prefs prefs=((LorieApp)getApplication()).getPrefs(createDisplayContext(d));
@@ -1205,6 +1219,17 @@ public final class XdesxActivity extends Activity implements DisplayManager.Disp
         String[] parts=action.split("-",2);
         int value=Integer.parseInt(parts[1]);
         switch(parts[0]) {
+            case "rotate":
+                if (panel.rotation < 0 || injector == null) return;
+                settingsHandler.removeCallbacks(revertRotation);
+                if (hdmiRotation.preview(value)) settingsHandler.postDelayed(revertRotation,15000);
+                else error(getString(com.termux.x11.app.R.string.xu_rotation_failed));
+                panel.rotation=hdmiRotation.angle();
+                panel.publish();
+                return;
+            case "keepRotation":
+                if (hdmiRotation.keep(value)) settingsHandler.removeCallbacks(revertRotation);
+                return;
             case "lang":
                 panel.language=value; panel.saveOptions();
                 if (linux != null) linux.regionSourceChanged();
@@ -1244,7 +1269,11 @@ public final class XdesxActivity extends Activity implements DisplayManager.Disp
     }
     public void onDisplayAdded(int id) { place(); }
     public void onDisplayChanged(int id) {
-        if(id==external && external>0 && panel!=null) applyDisplay(true);
+        if(id==external && external>0 && panel!=null) {
+            applyDisplay(true);
+            int angle=hdmiRotation.angle();
+            if (angle!=panel.rotation) { panel.rotation=angle; panel.publish(); }
+        }
         if (controls!=null && getDisplay()!=null && id==getDisplay().getDisplayId()) sizePhoneScreen();
     }
     public void onDisplayRemoved(int id) {
@@ -1473,6 +1502,8 @@ public final class XdesxActivity extends Activity implements DisplayManager.Disp
     @Override protected void onDestroy() {
         ((XdesxApp)getApplication()).editorHostDisplay(-1);
         ((XdesxApp)getApplication()).observeDesktop(null);
+        settingsHandler.removeCallbacks(revertRotation);
+        hdmiRotation.detach();
         desktopKeys=null;
         input.resetCapturedKeys();
         settingsHandler.removeCallbacks(revertRender);

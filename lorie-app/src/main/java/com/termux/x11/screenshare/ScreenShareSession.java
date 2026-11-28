@@ -11,7 +11,6 @@ import android.os.Looper;
 import android.util.Log;
 import android.view.Surface;
 
-import java.io.File;
 import java.io.IOException;
 import java.net.DatagramPacket;
 import java.net.DatagramSocket;
@@ -159,14 +158,6 @@ public final class ScreenShareSession {
         ScreenShareSession s = new ScreenShareSession(c, h, z, l);
         // Chosen before the connection and any attach: the decoder made for a screen is of this codec
         String test = testCodec;
-        // Consume the request only when creating a new traced session, never on a Surface move.
-        if (s.traceFrames) {
-            File dir = c.getExternalFilesDir(null);
-            if (dir != null && new File(dir, "xdesx-next-mac-avc").delete()) {
-                test = "avc";
-                Log.i(TAG, "Consumed one-shot AVC diagnostic request");
-            }
-        }
         s.test = test;
         String hevcDecoder = "avc".equals(test) ? null : hardware("video/hevc", s.width, s.height);
         s.hevc = hevcDecoder != null;
@@ -353,10 +344,15 @@ public final class ScreenShareSession {
         long since;
         boolean first;
         synchronized (this) {
-            if (rendered++ == 0) firstRenderNs = delivered;
-            lastRenderNs = delivered;
-            if (host.measure) pipeline.add((delivered - pts * 1000) / 1e6);
-            if (pictureSeen || c != codec) return;
+            if (c != codec) return;
+            if (host.measure || traceFrames) {
+                if (rendered++ == 0) firstRenderNs = delivered;
+                lastRenderNs = delivered;
+                if (host.measure) pipeline.add((delivered - pts * 1000) / 1e6);
+            }
+            if (pictureSeen) return;
+            // Regular sessions need just the first presentation on each newly attached decoder.
+            if (!host.measure && !traceFrames) c.setOnFrameRenderedListener(null,null);
             pictureSeen = true;
             lastRenderedSize = sizing;
             cancelFirstFrameTimer();
@@ -641,7 +637,7 @@ public final class ScreenShareSession {
             clearRetryPassword();
             direct = null;
             receiver = null;
-            summary();
+            if (host.measure || traceFrames) summary();
             close();
             final String why = reason;
             ui.post(() -> listener.ended(this, why));

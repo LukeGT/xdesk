@@ -187,7 +187,7 @@ final class LinuxSource implements ContentSource {
                 }
             });
         });
-        registerDebug();
+        if ((context.getApplicationInfo().flags & android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0) registerDebug();
     }
 
     // --- ContentSource ---

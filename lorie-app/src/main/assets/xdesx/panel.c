@@ -35,7 +35,8 @@ typedef struct {
     guint32 dpi_serial;
     Pixmap wallpaper;
     int cursor_event;
-    int scale, render, return_sequence;
+    int scale, render, return_sequence, rotation;
+    GtkWidget *rotation_card;
     gboolean mac_open_full;
     GtkWidget *fullscreen_bar, *fullscreen_reveal;
     Atom anchor_atom, accessible_anchor_atom;
@@ -160,9 +161,10 @@ static void selected(GtkWidget *i,gpointer unused) {
         gtk_widget_destroy(d);
         if (!install) return;
     }
-    if (!action(op) || !g_str_has_prefix(op,"render-")) return;
-    char *confirm=g_strdup_printf("confirm-%s",op+7);
-    GtkWidget *d=gtk_message_dialog_new(NULL,0,GTK_MESSAGE_QUESTION,GTK_BUTTONS_NONE,"%s",T("保留这个桌面渲染分辨率？"));
+    gboolean rotate=g_str_has_prefix(op,"rotate-");
+    if (!action(op) || (!rotate && !g_str_has_prefix(op,"render-"))) return;
+    char *confirm=g_strdup_printf("%s-%s",rotate?"keepRotation":"confirm",op+7);
+    GtkWidget *d=gtk_message_dialog_new(NULL,0,GTK_MESSAGE_QUESTION,GTK_BUTTONS_NONE,"%s",rotate?T("保留这个屏幕方向？"):T("保留这个桌面渲染分辨率？"));
     gtk_widget_set_name(d,"xdesx-settings");
     gtk_message_dialog_format_secondary_text(GTK_MESSAGE_DIALOG(d),"%s",T("15 秒后自动恢复原设置。"));
     gtk_dialog_add_button(GTK_DIALOG(d),T("保留"),GTK_RESPONSE_OK);
@@ -269,7 +271,8 @@ static void refresh(Panel *p) {
         p->render=render;
         int seq=0;
         int lang=2, dark=0;
-        sscanf(fields[3],"%d %d %d %d %d %d %d %d %d %d %d %d",&p->mouse,&p->pad,&p->limit,&p->reverse,&p->remember,&p->opened,&seq,&p->language,&lang,&p->appearance,&dark,&p->padprofile);
+        p->rotation=-1;
+        sscanf(fields[3],"%d %d %d %d %d %d %d %d %d %d %d %d %d",&p->mouse,&p->pad,&p->limit,&p->reverse,&p->remember,&p->opened,&seq,&p->language,&lang,&p->appearance,&dark,&p->padprofile,&p->rotation);
         gboolean language_changed=lang!=ui_language;
         gboolean palette_changed=dark!=p->dark;
         ui_language=lang; p->dark=dark;
@@ -323,7 +326,10 @@ static void refresh(Panel *p) {
                 gtk_stack_set_visible_child_name(GTK_STACK(p->stack),id);g_free(id);
             }
         }
-        if(p->settings && settings_changed) update_setting_values(p);
+        if(p->settings && settings_changed) {
+            gtk_widget_set_visible(p->rotation_card,p->rotation>=0);
+            update_setting_values(p);
+        }
     }
     g_strfreev(fields); g_free(data);
 }

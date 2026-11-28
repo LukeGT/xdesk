@@ -1005,6 +1005,28 @@ public class InjectorService extends IInjector.Stub {
     private DesktopMouse desktopPad;
     private int desktopTarget=-1;
     private final ImePlacement desktopIme=new ImePlacement();
+    // The shell command syntax is stable across versions with different IWindowManager signatures.
+    @Override public synchronized String hdmiRotationPolicy(int display, String unique, String policy) {
+        if (display <= 0 || unique == null || !unique.startsWith("local:")
+                || !unique.equals(DensityOverride.uniqueId(display))) return null;
+        String id = Integer.toString(display);
+        if (policy != null) {
+            if (!policy.matches("(default|disabled|enabled|enabled_if_no_auto_rotation)/(free|lock [0-3])")) return null;
+            String[] parts = policy.split("/");
+            String[] rotation = parts[1].split(" ");
+            String[] apply = rotation.length == 2
+                    ? exec(1500, "/system/bin/cmd","window","user-rotation","-d",id,"lock",rotation[1])
+                    : exec(1500, "/system/bin/cmd","window","user-rotation","-d",id,"free");
+            if (apply[0] != null || !unique.equals(DensityOverride.uniqueId(display))) return null;
+            if (exec(1500,"/system/bin/cmd","window","fixed-to-user-rotation","-d",id,parts[0])[0] != null) return null;
+        }
+        String[] fixed = exec(1500,"/system/bin/cmd","window","fixed-to-user-rotation","-d",id);
+        String[] rotation = exec(1500,"/system/bin/cmd","window","user-rotation","-d",id);
+        String value = fixed[1].trim()+"/"+rotation[1].trim();
+        return fixed[0] == null && rotation[0] == null && unique.equals(DensityOverride.uniqueId(display))
+                && value.matches("(default|disabled|enabled|enabled_if_no_auto_rotation)/(free|lock [0-3])") ? value : null;
+    }
+
     @Override public int xdesxHdmiDensity(int display,String unique,int expected,int target) {
         synchronized(appDisplays) {
             if (display<=0 || appDisplays.containsKey(display)) return -1;

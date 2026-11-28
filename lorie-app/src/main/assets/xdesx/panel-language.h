@@ -64,6 +64,8 @@ static const char *T(const char *source) {
         {"从手机选择图片…", "Choose a photo…", "從手機選擇圖片…"},
         {"保存", "Save", "保存"},
         {"保留", "Keep", "保留"},
+        {"外屏旋转", "External display rotation", "外接螢幕旋轉"},
+        {"保留这个屏幕方向？", "Keep this orientation?", "保留這個螢幕方向？"},
         {"保留这个桌面渲染分辨率？", "Keep this resolution?", "保留這個桌面算繪解析度？"},
         {"直接在外屏全屏打开", "Open in Fullscreen", "直接在外接螢幕以全螢幕開啟"},
         {"选择要全屏连接的 Mac", "Choose a Mac to Open in Full Screen", "選擇要以全螢幕連線的 Mac"},
