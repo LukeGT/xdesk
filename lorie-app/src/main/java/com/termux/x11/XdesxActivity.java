@@ -741,6 +741,7 @@ public final class XdesxActivity extends Activity implements DisplayManager.Disp
             desktopNative=false;
         }
         external=d.getDisplayId();
+        ((XdesxApp)getApplication()).activeDesktopDisplay=external;
         if(external==WirelessDisplay.displayId())castDisplay=external;
         armPhoneTimeout();
         routeDesktop();
@@ -774,6 +775,7 @@ public final class XdesxActivity extends Activity implements DisplayManager.Disp
         phoneMode=false;
         sizePhoneScreen();
         external=-1;
+        ((XdesxApp)getApplication()).activeDesktopDisplay=Display.INVALID_DISPLAY;
         desktopNative=false;
         syncDesktopKeys();
         MainActivity.xdesxHardwareCursor(false);
@@ -997,6 +999,7 @@ public final class XdesxActivity extends Activity implements DisplayManager.Disp
             castDisplay=Display.INVALID_DISPLAY;
             if(external!=id)return;
             external=-1;
+            ((XdesxApp)getApplication()).activeDesktopDisplay=Display.INVALID_DISPLAY;
             if(fullWindow!=null){fullWindow.stop();fullWindow=null;}
             closeToolbar();
             MainActivity screen=MainActivity.getInstance("");
@@ -1160,6 +1163,7 @@ public final class XdesxActivity extends Activity implements DisplayManager.Disp
         input.resetCapturedKeys();
         settingsHandler.removeCallbacks(revertRender);
         settingsHandler.removeCallbacks(dimPhone);
+        ((XdesxApp)getApplication()).activeDesktopDisplay=Display.INVALID_DISPLAY;
         if(cast!=null)cast.close();
         controls.close();
         closeToolbar();

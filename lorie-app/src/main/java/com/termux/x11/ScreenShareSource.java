@@ -169,7 +169,10 @@ final class ScreenShareSource implements ContentSource {
         if (result instanceof WindowResult) {
             // The password sheet needs a physical display. The viewer still belongs to displayId.
             int target=Display.DEFAULT_DISPLAY;
-            if (((XdesxApp)context).phoneDesktopId==Display.INVALID_DISPLAY) {
+            XdesxApp desktop=(XdesxApp)context;
+            int receiver=WirelessDisplay.displayId();
+            boolean projecting=receiver>0 && desktop.activeDesktopDisplay==receiver;
+            if (desktop.phoneDesktopId==Display.INVALID_DISPLAY && !projecting) {
                 Display hdmi=TargetDisplay.real(context.getSystemService(DisplayManager.class));
                 if (hdmi==null) { loginCancelled(id); return; }
                 target=hdmi.getDisplayId();
