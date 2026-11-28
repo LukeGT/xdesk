@@ -21,15 +21,17 @@ import android.os.PowerManager;
  */
 public class LinuxService extends Service {
     private static final String CHANNEL = "builtin_linux";
-    private static final String ACTION_STOP = "stop", ACTION_WAKE = "wake";
+    private static final String ACTION_STOP = "stop", ACTION_STOP_SSH = "stop-ssh", ACTION_WAKE = "wake";
     private static final int ID = 7140;
     private PowerManager.WakeLock wake;
 
     @Override public int onStartCommand(Intent intent, int flags, int startId) {
         String action = intent != null ? intent.getAction() : null;
-        if (ACTION_STOP.equals(action)) {
-            // The desktop; BuiltinLinux ends this service itself unless SSH stays (stopping the desktop keeps it)
-            BuiltinLinux.get(this).stop();
+        BuiltinLinux linux = BuiltinLinux.get(this);
+        if (ACTION_STOP_SSH.equals(action)) {
+            linux.setSsh(false);
+        } else if (ACTION_STOP.equals(action)) {
+            linux.stop();
         } else if (ACTION_WAKE.equals(action)) {
             if (wake == null) {
                 wake = getSystemService(PowerManager.class).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "xdesk:linux");
@@ -40,21 +42,26 @@ public class LinuxService extends Service {
         }
         NotificationManager nm = getSystemService(NotificationManager.class);
         nm.createNotificationChannel(new NotificationChannel(CHANNEL, getString(R.string.xd_bl_title), NotificationManager.IMPORTANCE_LOW));
-        startForeground(ID, notification(), ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK);
+        int type = ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK;
+        boolean ssh = linux.xdesx() && linux.sshEnabled();
+        if (ssh) {
+            type = android.os.Build.VERSION.SDK_INT >= 34 ? ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE : 0;
+        }
+        startForeground(ID, notification(ssh), type);
         return START_NOT_STICKY;
     }
 
-    private Notification notification() {
+    private Notification notification(boolean ssh) {
         boolean awake = wake != null && wake.isHeld();
         PendingIntent open = PendingIntent.getActivity(this, 0,
                 new Intent(this, XdesxActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), PendingIntent.FLAG_IMMUTABLE);
         PendingIntent stop = PendingIntent.getService(this, 1,
-                new Intent(this, LinuxService.class).setAction(ACTION_STOP), PendingIntent.FLAG_IMMUTABLE);
+                new Intent(this, LinuxService.class).setAction(ssh ? ACTION_STOP_SSH : ACTION_STOP), PendingIntent.FLAG_IMMUTABLE);
         PendingIntent toggle = PendingIntent.getService(this, 2,
                 new Intent(this, LinuxService.class).setAction(ACTION_WAKE), PendingIntent.FLAG_IMMUTABLE);
         Notification.Builder b = new Notification.Builder(this, CHANNEL)
                 .setSmallIcon(R.drawable.xd_ic_display)
-                .setContentTitle(getString(R.string.xd_bl_running_notification))
+                .setContentTitle(getString(ssh ? R.string.xd_bl_ssh_section : R.string.xd_bl_running_notification))
                 .setContentIntent(open)
                 .setOngoing(true)
                 .addAction(new Notification.Action.Builder(null, getString(R.string.xd_dev_stop), stop).build())

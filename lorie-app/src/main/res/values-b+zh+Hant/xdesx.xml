@@ -51,4 +51,6 @@
     <string name="xu_linux_fullscreen_no_window">無法識別 Ubuntu 應用程式視窗。你仍可從視窗標題列進入全螢幕。</string>
     <string name="xu_exit_fullscreen">退出全螢幕</string>
     <string name="xu_quit_app">結束應用程式</string>
+    <string name="xu_region_applying">正在套用 Ubuntu 設定…</string>
+    <string name="xu_ssh_key_first">請先加入公鑰。</string>
 </resources>

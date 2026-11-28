@@ -534,7 +534,7 @@ public final class XdesxActivity extends Activity implements DisplayManager.Disp
         });
         layout.addView(mouse,new android.widget.FrameLayout.LayoutParams(1,1));
         idleMinutes=getSharedPreferences("xdesx-phone",MODE_PRIVATE).getInt("idle-minutes",5);
-        panel=new XdesxPanelState(this);
+        panel=new XdesxPanelState(this, () -> { if (linux != null) linux.regionSourceChanged(); });
         functionKeys=new PhoneFunctionKeys(layout,pad,phoneViewport,this::functionKey,this::phoneText,getString(com.termux.x11.app.R.string.xu_move_keys));
         controls=new XdesxPhoneControls(this,column,functionKeys,new XdesxPhoneControls.Actions() {
             public boolean canStartPhoneDesktop(){return external<0 && !phoneMode && displays!=null && output()==null;}
@@ -984,6 +984,7 @@ public final class XdesxActivity extends Activity implements DisplayManager.Disp
         switch(parts[0]) {
             case "lang":
                 panel.language=value; panel.saveOptions();
+                if (linux != null) linux.regionSourceChanged();
                 ((XdesxApp)getApplication()).refreshLanguage();
                 refreshPhoneControls();
                 return;

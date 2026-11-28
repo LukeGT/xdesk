@@ -59,7 +59,8 @@ final class BuiltinLinux {
     private static final String PREFS = "builtin_linux", PREF_GPU = "gpu";
     /** SSH access (docs/design-ssh-access.md in n2ray/xdesk-linux): on or off, also from the network, the public keys. */
     private static final String PREF_SSH = "ssh", PREF_SSH_LAN = "ssh_lan", PREF_SSH_KEYS = "ssh_keys";
-    static final int SSH_PORT = 8222;
+    boolean xdesx() { return "io.github.n2ray.xdesx".equals(c.getPackageName()); }
+    int sshPort() { return xdesx() ? 8223 : 8222; }
     private static final int X_WAIT_MS = 20000;
     /** xdesk-update: how long a start waits for the system's XDesk package (it starts the desktop either way) */
     private static final long UPDATE_WAIT_MS = 5 * 60 * 1000;
@@ -200,7 +201,7 @@ final class BuiltinLinux {
 
     private boolean begin() {
         synchronized (this) {
-            if (busy) return false;
+            if (busy || sshPhase != SSH_IDLE) return false;
             busy = true;
         }
         error = null;
@@ -360,6 +361,7 @@ final class BuiltinLinux {
     private void prepare(File root) throws IOException {
         new File(root, "tmp").mkdirs();
         Os_chmod(new File(root, "tmp"), 01777);
+        if (xdesx()) writeRegionFlags(root, FOLLOW_LANGUAGE | FOLLOW_ZONE);
     }
 
     /** Resets the system to the image (no download when the image is kept); the home stays unless {@code keepHome} is false. */
@@ -371,6 +373,7 @@ final class BuiltinLinux {
             boolean ok = false;
             try {
                 stopNow();
+                disableSshForMaintenance();
                 rm(rootfs);
                 if (!keepHome) rm(home);
                 ok = installNow();
@@ -389,6 +392,7 @@ final class BuiltinLinux {
         new Thread(() -> {
             try {
                 stopNow();
+                disableSshForMaintenance();
                 rm(base);
                 File ext = c.getExternalFilesDir(null);
                 if (ext != null) new File(ext, IMAGE).delete();
@@ -558,6 +562,7 @@ final class BuiltinLinux {
         shm().mkdirs();
         Os_chmod(shm(), 01777);
         writeResolvConf();
+        syncRegionAtStartup();
         updateSystem(false);
         writeAsset("xdesk-asuser");
         writeAsset("xdesk-session");
@@ -568,6 +573,197 @@ final class BuiltinLinux {
         module.getParentFile().mkdirs();
         java.nio.file.Files.copy(new File(desktop,"guest/im-vte-anchor.so").toPath(),module.toPath(),
                 java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+    }
+
+    private static final String SYSTEM_REGION = "system";
+    private static final String REGION_FLAGS = ".xdesx-region-follow";
+    private static final int FOLLOW_LANGUAGE = 1, FOLLOW_ZONE = 2;
+    private final Object regionLock = new Object();
+
+    // Kept in the installation, not the app preferences. A guest predating this feature
+    // has no marker: its own language and time zone remain authoritative independently.
+    private int regionFlags() {
+        try (java.io.InputStream in = new FileInputStream(new File(rootfs, REGION_FLAGS))) {
+            int bits = in.read() - '0';
+            return bits >= 0 && bits <= 3 ? bits : 0;
+        } catch (IOException ignored) { return 0; }
+    }
+
+    private static void writeRegionFlags(File root, int flags) throws IOException {
+        File tmp = File.createTempFile(".region-", ".tmp", root);
+        try {
+            java.nio.file.Files.write(tmp.toPath(), new byte[]{(byte)('0' + flags), '\n'});
+            java.nio.file.Files.move(tmp.toPath(), new File(root, REGION_FLAGS).toPath(),
+                    java.nio.file.StandardCopyOption.ATOMIC_MOVE, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+        } finally { java.nio.file.Files.deleteIfExists(tmp.toPath()); }
+    }
+
+    String ubuntuLanguageChoice() {
+        return (regionFlags() & FOLLOW_LANGUAGE) != 0 ? SYSTEM_REGION : ubuntuLanguage();
+    }
+
+    String ubuntuTimeZoneChoice() {
+        return (regionFlags() & FOLLOW_ZONE) != 0 ? SYSTEM_REGION : ubuntuTimeZone();
+    }
+
+    String systemUbuntuLanguage() {
+        int selection = c.getSharedPreferences("xdesx-panel", 0).getInt("language", 0);
+        Locale locale = XdesxPanelState.languageLocale(selection);
+        List<String> supported = ubuntuLanguages();
+        String lang = locale.getLanguage();
+        android.icu.util.ULocale likely = android.icu.util.ULocale.addLikelySubtags(
+                android.icu.util.ULocale.forLocale(locale));
+        String modifier = locale.getVariant().toLowerCase(Locale.ROOT);
+        if (modifier.isEmpty()) {
+            switch (locale.getScript()) {
+                case "Latn": modifier = "latin"; break;
+                case "Cyrl": modifier = "cyrillic"; break;
+                case "Deva": modifier = "devanagari"; break;
+            }
+        }
+        for (String country : new String[]{locale.getCountry(), likely.getCountry()}) {
+            String id = lang + (country.isEmpty() ? "" : "_" + country) + ".UTF-8";
+            if (!modifier.isEmpty() && supported.contains(id + "@" + modifier)) return id + "@" + modifier;
+            if (supported.contains(id)) return id;
+        }
+        for (String id : supported) if (id.startsWith(lang + "_") || id.equals(lang + ".UTF-8")) return id;
+        return supported.contains("en_US.UTF-8") ? "en_US.UTF-8" : "C.UTF-8";
+    }
+
+    String systemUbuntuTimeZone() { return java.util.TimeZone.getDefault().getID(); }
+
+    // Read the installed guest, including settings changed from its terminal.
+    String ubuntuLanguage() {
+        for (String file : new String[]{"etc/default/locale", "etc/locale.conf"}) {
+            try {
+                for (String line : java.nio.file.Files.readAllLines(new File(rootfs, file).toPath())) {
+                    java.util.regex.Matcher m = java.util.regex.Pattern.compile(
+                        "^\\s*(?:export\\s+)?LANG\\s*=\\s*[\"']?([A-Za-z0-9_.@-]+)[\"']?\\s*(?:#.*)?$").matcher(line);
+                    if (m.matches()) return m.group(1);
+                }
+            } catch (IOException ignored) { }
+        }
+        return "en_US.UTF-8";
+    }
+
+    String ubuntuTimeZone() {
+        try {
+            String link = java.nio.file.Files.readSymbolicLink(new File(rootfs, "etc/localtime").toPath()).toString();
+            int start = link.indexOf("zoneinfo/");
+            if (start >= 0) {
+                String id = link.substring(start + "zoneinfo/".length());
+                if (id.matches("[A-Za-z0-9_+-]+(?:/[A-Za-z0-9_+-]+)*")) return id;
+            }
+        } catch (IOException ignored) { }
+        try {
+            String id = new String(java.nio.file.Files.readAllBytes(new File(rootfs, "etc/timezone").toPath()),
+                    StandardCharsets.US_ASCII).trim();
+            if (id.matches("[A-Za-z0-9_+-]+(?:/[A-Za-z0-9_+-]+)*")) return id;
+        } catch (IOException ignored) { }
+        return "UTC";
+    }
+
+    List<String> ubuntuLanguages() {
+        java.util.SortedSet<String> names = new java.util.TreeSet<>();
+        names.add(ubuntuLanguage());
+        names.add("C.UTF-8");
+        try {
+            for (String line : java.nio.file.Files.readAllLines(new File(rootfs, "usr/share/i18n/SUPPORTED").toPath())) {
+                String[] fields = line.trim().split("\\s+");
+                if (fields.length != 2 || !fields[1].equals("UTF-8")) continue;
+                // Many UTF-8-only locales (e.g. hi_IN or vi_VN) omit the encoding in SUPPORTED.
+                String source = fields[0].replace(".UTF-8", "");
+                if (!source.matches("[a-z]{2,3}(?:_(?:[A-Z]{2}|[0-9]{3}))?(?:@[a-z]+)?")) continue;
+                int modifier = source.indexOf('@');
+                names.add(modifier < 0 ? source + ".UTF-8" : source.substring(0, modifier) + ".UTF-8" + source.substring(modifier));
+            }
+        } catch (IOException ignored) { }
+        return new ArrayList<>(names);
+    }
+
+    // R1 ships glibc locale sources but no tzdata package. Android's IANA database
+    // provides the same TZif files offline; a guest with tzdata already uses its own.
+    private static File androidZoneDatabase() {
+        String apex = System.getenv("ANDROID_TZDATA_ROOT");
+        if (apex != null) {
+            File db = new File(apex, "etc/tz/tzdata");
+            if (db.canRead()) return db;
+        }
+        return new File("/system/usr/share/zoneinfo/tzdata");
+    }
+
+    List<String> ubuntuTimeZones() {
+        java.util.SortedSet<String> names = new java.util.TreeSet<>();
+        names.add(ubuntuTimeZone());
+        names.add("UTC");
+        try {
+            for (String line : java.nio.file.Files.readAllLines(new File(rootfs, "usr/share/zoneinfo/zone.tab").toPath())) {
+                String[] fields = line.split("\\t");
+                if (!line.startsWith("#") && fields.length >= 3) names.add(fields[2]);
+            }
+        } catch (IOException ignored) { }
+        if (androidZoneDatabase().canRead()) java.util.Collections.addAll(names, java.util.TimeZone.getAvailableIDs());
+        return new ArrayList<>(names);
+    }
+
+    boolean applyUbuntuRegion(String languageChoice, String zoneChoice) throws IOException, InterruptedException {
+        synchronized (regionLock) {
+            int flags = (SYSTEM_REGION.equals(languageChoice) ? FOLLOW_LANGUAGE : 0)
+                    | (SYSTEM_REGION.equals(zoneChoice) ? FOLLOW_ZONE : 0);
+            String language = (flags & FOLLOW_LANGUAGE) != 0 ? systemUbuntuLanguage() : languageChoice;
+            String zone = (flags & FOLLOW_ZONE) != 0 ? systemUbuntuTimeZone() : zoneChoice;
+            boolean changed = applyResolvedRegion(language, zone);
+            if (regionFlags() != flags) writeRegionFlags(rootfs, flags);
+            return changed;
+        }
+    }
+
+    // Runs only on a natural guest/service start or explicit Save. The phone changing
+    // language or time zone never takes down an active Linux application or SSH session.
+    boolean syncUbuntuRegion() throws IOException, InterruptedException {
+        synchronized (regionLock) {
+            int flags = regionFlags();
+            if (flags == 0) return false;
+            return applyResolvedRegion((flags & FOLLOW_LANGUAGE) != 0 ? systemUbuntuLanguage() : ubuntuLanguage(),
+                    (flags & FOLLOW_ZONE) != 0 ? systemUbuntuTimeZone() : ubuntuTimeZone());
+        }
+    }
+
+    private void syncRegionAtStartup() throws InterruptedException {
+        try {
+            syncUbuntuRegion();
+        } catch (IOException e) {
+            // A missing zone or failed locale generation must leave the guest usable.
+            // Follow stays enabled; the next startup or a manual Save retries the update.
+            Log.w(TAG, "Ubuntu region pending", e);
+        }
+    }
+
+    private boolean applyResolvedRegion(String language, String zone) throws IOException, InterruptedException {
+        if (!installed()) throw new IOException("Ubuntu is not installed");
+        boolean setLanguage = !language.equals(ubuntuLanguage());
+        if (!setLanguage && zone.equals(ubuntuTimeZone())) return false;
+        if (!ubuntuLanguages().contains(language) || !ubuntuTimeZones().contains(zone))
+            throw new IOException("Unknown Ubuntu language or time zone");
+        shm().mkdirs();
+        Os_chmod(shm(), 01777);
+        writeAsset("xdesx-region");
+        ProcessBuilder b = new ProcessBuilder(containerCmd("/usr/local/bin/xdesx-region",
+                "XDESX_LANG=" + language, "XDESX_ZONE=" + zone, "XDESX_SET_LANG=" + setLanguage));
+        b.environment().remove("LD_PRELOAD");
+        File tzdata = androidZoneDatabase();
+        if (tzdata.canRead()) b.redirectInput(tzdata);
+        b.redirectErrorStream(true).redirectOutput(ProcessBuilder.Redirect.appendTo(new File(logDir(), "region.log")));
+        Process process = b.start();
+        try {
+            process.getOutputStream().close();
+            if (process.waitFor() != 0)
+                throw new IOException("Ubuntu region: " + tail(new File(logDir(), "region.log"), 2).trim());
+        } finally {
+            if (process.isAlive()) process.destroy();
+        }
+        if (setLanguage && sshEnabled()) writeSshKeys();
+        return true;
     }
 
     private List<String> containerCmd(File desktop, String script, String... env) {
@@ -797,9 +993,16 @@ final class BuiltinLinux {
     boolean sshEnabled() { return c.getSharedPreferences(PREFS, 0).getBoolean(PREF_SSH, false); }
     boolean sshLan() { return c.getSharedPreferences(PREFS, 0).getBoolean(PREF_SSH_LAN, false); }
 
+    private void disableSshForMaintenance() {
+        c.getSharedPreferences(PREFS, 0).edit().putBoolean(PREF_SSH, false).apply();
+        c.stopService(new Intent(c, LinuxService.class));
+    }
+
     /** On: the server starts now (alone, or next to the desktop). Off: it stops, with its sessions. */
-    void setSsh(boolean on) {
+    synchronized void setSsh(boolean on) {
+        if (busy || sshPhase != SSH_IDLE) return;
         if (on) {
+            if (!installed() || (xdesx() && sshKeys().isEmpty())) return;
             c.getSharedPreferences(PREFS, 0).edit().putBoolean(PREF_SSH, true).apply();
             startSsh();
         } else {
@@ -820,13 +1023,16 @@ final class BuiltinLinux {
     }
 
     /** sshd itself is up (not only Burrow's process that starts it). */
-    private boolean sshdUp() {
-        for (int p : ours()) if (cmdline(p).startsWith("sshd")) return true;
-        return false;
+    boolean sshdUp() {
+        try (BufferedReader reader = new BufferedReader(new FileReader(new File(rootfs, "run/sshd.pid")))) {
+            int pid = Integer.parseInt(reader.readLine());
+            return pid > 1 && ours().contains(pid) && isSsh(pid);
+        } catch (IOException | NumberFormatException e) { return false; }
     }
 
     /** Also from the local network and Tailscale (else 127.0.0.1 only): a running server restarts with it. */
-    void setSshLan(boolean on) {
+    synchronized void setSshLan(boolean on) {
+        if (busy || sshPhase != SSH_IDLE || sshLan() == on) return;
         c.getSharedPreferences(PREFS, 0).edit().putBoolean(PREF_SSH_LAN, on).apply();
         if (sshRunning()) restartSsh();
     }
@@ -839,43 +1045,67 @@ final class BuiltinLinux {
         return out;
     }
 
-    /** Adds a public key (one line, "type base64 [comment]"); false when it is not one. */
-    boolean addSshKey(String key) {
-        String k = key.trim().replaceAll("\\s+", " ");
-        if (!k.matches("(ssh-ed25519|ssh-rsa|ecdsa-sha2-nistp(256|384|521)|sk-ssh-ed25519@openssh\\.com|sk-ecdsa-sha2-nistp256@openssh\\.com) [A-Za-z0-9+/=]{20,}( .*)?"))
+    /** Adds one OpenSSH public key. Options and additional lines are not accepted. */
+    synchronized boolean addSshKey(String key) {
+        if (key == null || busy || !installed()) return false;
+        String k = key.trim();
+        if (k.length() > 16384 || k.indexOf('\n') >= 0 || k.indexOf('\r') >= 0 || k.indexOf('\0') >= 0) return false;
+        String[] parts = k.split("[ \\t]+", 3);
+        if (parts.length < 2 || !parts[0].matches("ssh-ed25519|ssh-rsa|ecdsa-sha2-nistp(256|384|521)|sk-ssh-ed25519@openssh\\.com|sk-ecdsa-sha2-nistp256@openssh\\.com"))
             return false;
+        try {
+            byte[] blob = java.util.Base64.getDecoder().decode(parts[1]);
+            int size = parts[0].length();
+            if (blob.length <= 8 + size || java.nio.ByteBuffer.wrap(blob).getInt() != size ||
+                !new String(blob, 4, size, StandardCharsets.US_ASCII).equals(parts[0])) return false;
+        } catch (IllegalArgumentException badEncoding) { return false; }
         List<String> keys = sshKeys();
-        if (!keys.contains(k)) keys.add(k);
-        saveSshKeys(keys);
-        return true;
+        for (String existing : keys) {
+            String[] fields = existing.split("[ \\t]+", 3);
+            if (fields.length >= 2 && fields[1].equals(parts[1])) return true;
+        }
+        keys.add(String.join(" ", parts));
+        return saveSshKeys(keys);
     }
 
-    void removeSshKey(String key) {
+    synchronized boolean removeSshKey(String key) {
+        if (busy || !installed()) return false;
         List<String> keys = sshKeys();
         keys.remove(key);
-        saveSshKeys(keys);
+        return saveSshKeys(keys);
     }
 
-    private void saveSshKeys(List<String> keys) {
-        c.getSharedPreferences(PREFS, 0).edit().putString(PREF_SSH_KEYS, String.join("\n", keys)).apply();
-        // A running server reads the file at each login: the change counts at once
+    private boolean saveSshKeys(List<String> keys) {
         try {
-            writeSshKeys();
+            writeSshKeys(keys);
+            if (!c.getSharedPreferences(PREFS, 0).edit().putString(PREF_SSH_KEYS, String.join("\n", keys)).commit())
+                throw new IOException("Could not persist SSH key list");
+            changed();
+            return true;
         } catch (IOException e) {
-            Log.w(TAG, "ssh keys", e);
+            fail(c.getString(R.string.xd_bl_ssh_failed), e);
+            changed();
+            return false;
         }
-        changed();
     }
 
-    private void writeSshKeys() throws IOException {
-        if (!installed()) return;
+    private synchronized void writeSshKeys() throws IOException { writeSshKeys(sshKeys()); }
+
+    private void writeSshKeys(List<String> keys) throws IOException {
         File dir = new File(rootfs, "etc/xdesk/ssh");
-        dir.mkdirs();
-        File f = new File(dir, "authorized_keys");
-        try (FileWriter w = new FileWriter(f)) {
-            for (String k : sshKeys()) w.write(k + "\n");
-        }
-        Os_chmod(f, 0600);
+        java.nio.file.Files.createDirectories(dir.toPath());
+        File file = File.createTempFile("keys-", ".tmp", dir);
+        try {
+            try (FileWriter writer = new FileWriter(file)) {
+                // sshd reads key options for each login. Refreshing LANG therefore
+                // reaches fresh shells and commands without dropping established sessions.
+                String prefix = xdesx() ? "environment=\"LANG=" + ubuntuLanguage() + "\" " : "";
+                for (String key : keys) writer.write(prefix + key + "\n");
+            }
+            Os_chmod(file, 0600);
+            java.nio.file.Files.move(file.toPath(), new File(dir, "authorized_keys").toPath(),
+                    java.nio.file.StandardCopyOption.ATOMIC_MOVE, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+        } finally { java.nio.file.Files.deleteIfExists(file.toPath()); }
     }
 
     boolean sshRunning() {
@@ -884,41 +1114,58 @@ final class BuiltinLinux {
     }
 
     /** Starts the SSH server if it is on and not running: with the desktop, or alone (the system in the background). */
-    void startSsh() {
-        if (!installed() || !sshEnabled() || sshRunning() || sshPhase != SSH_IDLE) return;
+    synchronized void startSsh() {
+        if (busy || !installed() || !sshEnabled() || sshRunning() || sshPhase != SSH_IDLE) return;
         setSshPhase(SSH_STARTING);
         new Thread(() -> {
             try {
-                try {
-                    c.startForegroundService(new Intent(c, LinuxService.class));
-                } catch (RuntimeException e) {
-                    Log.w(TAG, "no foreground service", e);
-                }
+                try { c.startForegroundService(new Intent(c, LinuxService.class)); }
+                catch (RuntimeException e) { throw new IOException("Could not start SSH foreground service", e); }
+                shm().mkdirs();
+                Os_chmod(shm(), 01777);
                 writeResolvConf();
                 // Without a desktop (no screen, SSH alone) the system is kept current all the same: xdesk-core at the
                 // version this app needs (quick when it is; after a desktop start it already is)
-                try {
-                    updateSystem(false);
-                } catch (IOException | InterruptedException e) {
-                    Log.w(TAG, "update before SSH", e);
+                if (xdesx()) {
+                    syncRegionAtStartup();
+                } else {
+                    try { updateSystem(false); }
+                    catch (IOException e) { Log.w(TAG, "update before SSH", e); }
                 }
                 writeSshKeys();
                 writeAsset("xdesk-sshd");
                 ProcessBuilder b = new ProcessBuilder(containerCmd("/usr/local/bin/xdesk-sshd",
-                    "XDESK_SSH_PORT=" + SSH_PORT, "XDESK_SSH_LAN=" + (sshLan() ? "1" : "0")));
+                    "XDESK_SSH_PORT=" + sshPort(), "XDESX_MANAGED_SSH=" + (xdesx() ? "1" : "0"), "XDESK_SSH_LAN=" + (sshLan() ? "1" : "0")));
                 b.environment().remove("LD_PRELOAD");
                 b.redirectErrorStream(true).redirectOutput(ProcessBuilder.Redirect.appendTo(new File(logDir(), "ssh.log")));
                 Process sshd = b.start();
                 // Starting until sshd itself runs (or its script gave up: no openssh-server, a bad configuration)
                 for (int i = 0; i < 100 && !sshdUp() && sshd.isAlive(); i++) Thread.sleep(100);
-                appendLog(sshdUp() ? "SSH started (port " + SSH_PORT + (sshLan() ? ", network" : ", this phone only") + ")"
-                    : "SSH did not start (ssh.log says why)");
+                if (!sshdUp()) {
+                    endSsh();
+                    throw new IOException(tail(new File(logDir(), "ssh.log"), 2).trim());
+                }
+                appendLog("SSH started (port " + sshPort() + (sshLan() ? ", network" : ", this phone only") + ")");
+                watchSshExit(sshd);
             } catch (IOException | InterruptedException e) {
                 fail(c.getString(R.string.xd_bl_ssh_failed), e);
+                if (!running()) c.stopService(new Intent(c, LinuxService.class));
             } finally {
                 setSshPhase(SSH_IDLE);
             }
         }, "builtin-linux-ssh").start();
+    }
+
+    private void watchSshExit(Process process) {
+        new Thread(() -> {
+            try { process.waitFor(); }
+            catch (InterruptedException e) { Thread.currentThread().interrupt(); return; }
+            synchronized (this) {
+                if (sshPhase == SSH_IDLE && !sshRunning() && !running())
+                    c.stopService(new Intent(c, LinuxService.class));
+            }
+            changed();
+        }, "builtin-linux-ssh-exit").start();
     }
 
     /** Stops the SSH server and its sessions; the desktop stays. Without a desktop the app stops keeping it alive. */
@@ -930,8 +1177,8 @@ final class BuiltinLinux {
      * Stopping until every SSH process is gone: TERM, up to 5 s, then KILL and up to 2 s more. @param then runs once
      * they are (on this thread), before the page is told.
      */
-    private void stopSsh(final Runnable then) {
-        if (sshPhase == SSH_STOPPING) return;
+    private synchronized void stopSsh(final Runnable then) {
+        if (busy || sshPhase != SSH_IDLE) return;
         setSshPhase(SSH_STOPPING);
         new Thread(() -> {
             try {
@@ -962,14 +1209,17 @@ final class BuiltinLinux {
     }
 
     /** Running SSH again with the keys and settings of now (the page's Restart, the network switch). */
-    void restartSsh() {
-        if (sshPhase != SSH_IDLE) return;
+    synchronized void restartSsh() {
+        if (busy || sshPhase != SSH_IDLE) return;
         setSshPhase(SSH_STOPPING);
         new Thread(() -> {
             endSsh();
             appendLog("SSH restarting");
-            sshPhase = SSH_IDLE;
-            startSsh();
+            synchronized (this) {
+                sshPhase = SSH_IDLE;
+                startSsh();
+            }
+            changed();
         }, "builtin-linux-ssh-restart").start();
     }
 

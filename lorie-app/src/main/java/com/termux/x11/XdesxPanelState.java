@@ -30,7 +30,10 @@ final class XdesxPanelState {
     int scale = 100, render = 100;
     private boolean closed;
 
-    XdesxPanelState(Context context) {
+    private final Runnable regionChanged;
+
+    XdesxPanelState(Context context, Runnable regionChanged) {
+        this.regionChanged = regionChanged;
         this.context = context;
         dir = new File(context.getFilesDir(), "xd/run");
         dir.mkdirs();
@@ -110,6 +113,8 @@ final class XdesxPanelState {
                 battery = level < 0 || max <= 0 ? "电量未知" :
                     (charging ? "充电 " : "电量 ") + Math.round(100f*level/max) + "%";
             }
+            if (Intent.ACTION_TIMEZONE_CHANGED.equals(i.getAction()) || Intent.ACTION_LOCALE_CHANGED.equals(i.getAction()))
+                regionChanged.run();
             publish();
         }
     };
@@ -126,7 +131,8 @@ final class XdesxPanelState {
             n.hasTransport(NetworkCapabilities.TRANSPORT_VPN) ? "VPN" : "网络";
         return n.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED) ? name : name+" · 未验证";
     }
-    Locale locale() { return language==1 ? Locale.ENGLISH : language==2 ? Locale.SIMPLIFIED_CHINESE : language==3 ? Locale.TRADITIONAL_CHINESE : android.content.res.Resources.getSystem().getConfiguration().getLocales().get(0); }
+    Locale locale() { return languageLocale(language); }
+    static Locale languageLocale(int language) { return language==1 ? Locale.ENGLISH : language==2 ? Locale.SIMPLIFIED_CHINESE : language==3 ? Locale.TRADITIONAL_CHINESE : android.content.res.Resources.getSystem().getConfiguration().getLocales().get(0); }
     boolean isDark() { return appearance==2 || (appearance==0 && (context.getResources().getConfiguration().uiMode & 48)==32); }
 
     void publish() {

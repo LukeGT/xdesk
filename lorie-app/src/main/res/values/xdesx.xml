@@ -51,4 +51,6 @@
     <string name="xu_linux_fullscreen_no_window">Could not identify the Ubuntu application window. You can still enter full screen from its title bar.</string>
     <string name="xu_exit_fullscreen">Exit Fullscreen</string>
     <string name="xu_quit_app">Quit App</string>
+    <string name="xu_region_applying">Applying Ubuntu settings…</string>
+    <string name="xu_ssh_key_first">Add a public key first.</string>
 </resources>

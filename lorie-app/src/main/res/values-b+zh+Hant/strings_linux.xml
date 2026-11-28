@@ -66,7 +66,7 @@
     <string name="xd_bl_manage">打開它的設備頁</string>
     <string name="xd_bl_ssh_section">SSH 訪問</string>
     <string name="xd_bl_ssh">SSH 訪問</string>
-    <string name="xd_bl_ssh_note">工具和 AI 管理這個系統的入口。端口 8222，只認密鑰，不用密碼</string>
+    <string name="xd_bl_ssh_note">工具和 AI 管理這個系統的入口。端口 %1$d，只認密鑰，不用密碼</string>
     <string name="xd_bl_ssh_where">地址</string>
     <string name="xd_bl_ssh_start">只啓動 SSH</string>
     <string name="xd_bl_ssh_start_note">不開桌面，沒接螢幕也行；要停 SSH 用上面的開關</string>

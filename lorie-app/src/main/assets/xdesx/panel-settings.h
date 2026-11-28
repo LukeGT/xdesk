@@ -50,7 +50,13 @@ static void setting_row(GtkWidget *page,const char *label,const char *verb,const
     gtk_widget_set_halign(title,GTK_ALIGN_START);
     gtk_style_context_add_class(gtk_widget_get_style_context(title),"card-title");
     gtk_box_pack_start(GTK_BOX(row),title,FALSE,FALSE,0);
-    GtkWidget *group=gtk_box_new(GTK_ORIENTATION_HORIZONTAL,6);
+    GtkWidget *group=gtk_flow_box_new();
+    gtk_flow_box_set_selection_mode(GTK_FLOW_BOX(group),GTK_SELECTION_NONE);
+    gtk_flow_box_set_min_children_per_line(GTK_FLOW_BOX(group),1);
+    gtk_flow_box_set_max_children_per_line(GTK_FLOW_BOX(group),n);
+    gtk_flow_box_set_column_spacing(GTK_FLOW_BOX(group),6);
+    gtk_flow_box_set_row_spacing(GTK_FLOW_BOX(group),4);
+    gtk_widget_set_halign(group,GTK_ALIGN_START);
     gtk_box_pack_start(GTK_BOX(row),group,FALSE,FALSE,0);
     for(int i=0;i<n;i++) {
         GtkWidget *b=gtk_button_new_with_label(names[i]);
@@ -59,7 +65,7 @@ static void setting_row(GtkWidget *page,const char *label,const char *verb,const
         if(values[i]==*current) gtk_style_context_add_class(gtk_widget_get_style_context(b),"chosen");
         g_object_set_data_full(G_OBJECT(b),"action",g_strdup_printf("%s-%d",verb,values[i]),g_free);
         g_signal_connect(b,"clicked",G_CALLBACK(selected),NULL);
-        gtk_box_pack_start(GTK_BOX(group),b,FALSE,FALSE,0);
+        gtk_container_add(GTK_CONTAINER(group),b);
     }
 }
 static GtkWidget *page(Panel *p,const char *id,const char *title) {
@@ -90,6 +96,7 @@ static void bring_back(GtkButton *b,Panel *p) {
     }
 }
 #include "panel-mac.h"
+#include "panel-linux.h"
 static void update_ubuntu_controls(Panel *p) {
     gchar *state=NULL;
     g_file_get_contents("run/ubuntu-state",&state,NULL,NULL);
@@ -103,6 +110,11 @@ static void update_ubuntu_controls(Panel *p) {
     gtk_widget_set_sensitive(p->ubuntu_action,state && !busy);
     g_object_set_data(G_OBJECT(p->ubuntu_action),"action",downloading?"linux-cancel":ready?"linux-refresh":"linux-install");
     gtk_widget_set_sensitive(p->ubuntu_manage,ready);
+    LinuxControls *c=linux_controls(p);
+    if(c){
+        gtk_widget_set_sensitive(c->region,ready);
+        gtk_widget_set_sensitive(c->ssh,ready);
+    }
     g_free(state);
 }
 static void chosen(GtkWidget *widget,gboolean on) {
@@ -138,13 +150,16 @@ static void settings_contents(Panel *p) {
     GtkWidget *body=gtk_box_new(GTK_ORIENTATION_HORIZONTAL,1);
     p->stack=gtk_stack_new();
     GtkStack *s=GTK_STACK(p->stack);
+    gtk_stack_set_homogeneous(s,FALSE);
+    gtk_widget_set_hexpand(p->stack,TRUE);
     GtkWidget *nav=gtk_stack_sidebar_new();
     gtk_stack_set_transition_type(s,GTK_STACK_TRANSITION_TYPE_NONE);
     gtk_widget_set_size_request(nav,148*p->scale/100,-1);
     gtk_stack_sidebar_set_stack(GTK_STACK_SIDEBAR(nav),s);
     gtk_box_pack_start(GTK_BOX(body),nav,FALSE,FALSE,0);
     GtkWidget *scroll=gtk_scrolled_window_new(NULL,NULL);
-    gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(scroll),GTK_POLICY_AUTOMATIC,GTK_POLICY_AUTOMATIC);
+    gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(scroll),GTK_POLICY_NEVER,GTK_POLICY_AUTOMATIC);
+    gtk_scrolled_window_set_min_content_width(GTK_SCROLLED_WINDOW(scroll),320*p->scale/100);
     gtk_container_add(GTK_CONTAINER(scroll),p->stack);
     gtk_box_pack_start(GTK_BOX(body),scroll,TRUE,TRUE,0);
     gtk_container_add(GTK_CONTAINER(p->settings),body);
@@ -175,7 +190,8 @@ static void settings_contents(Panel *p) {
     gtk_box_pack_start(GTK_BOX(view),names,FALSE,FALSE,0);gtk_box_pack_start(GTK_BOX(view),preview,FALSE,FALSE,0);
     GtkWidget *access=notify_button(T("手机通知访问设置"),"notify-access");
     gtk_widget_set_halign(access,GTK_ALIGN_START);gtk_box_pack_start(GTK_BOX(view),access,FALSE,FALSE,0);
-    view=settings_card(page(p,"linux","Ubuntu / Linux"));
+    GtkWidget *linux_page=page(p,"linux","Ubuntu / Linux");
+    view=settings_card(linux_page);
     GtkWidget *shared_hint=notification_label(T("共享文件：Ubuntu 在 /mnt/xdesx 保存，安卓在系统文件选择器中打开 xdesx。卸载前请另存需要保留的文件。"));
     gtk_box_pack_start(GTK_BOX(view),shared_hint,FALSE,FALSE,0);
     p->ubuntu_status=gtk_label_new(NULL);
@@ -194,6 +210,11 @@ static void settings_contents(Panel *p) {
         g_signal_connect(button,"clicked",G_CALLBACK(confirm_linux),p);
         gtk_box_pack_start(GTK_BOX(p->ubuntu_manage),button,FALSE,FALSE,0);
     }
+    LinuxControls *guest_controls=g_new0(LinuxControls,1);
+    g_object_set_data_full(G_OBJECT(p->stack),"linux-controls",guest_controls,free_linux_controls);
+    region_card(linux_page,guest_controls);
+    ssh_card(linux_page,guest_controls);
+    g_signal_connect(s,"notify::visible-child-name",G_CALLBACK(linux_page_selected),NULL);
     update_ubuntu_controls(p);
     view=page(p,"power",T("性能与电源"));
     p->count_label=gtk_label_new(NULL);

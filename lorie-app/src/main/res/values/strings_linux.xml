@@ -66,7 +66,7 @@
     <string name="xd_bl_manage">Open its device page</string>
     <string name="xd_bl_ssh_section">SSH access</string>
     <string name="xd_bl_ssh">SSH access</string>
-    <string name="xd_bl_ssh_note">The way in for tools and agents to manage this system. Port 8222, keys only, never passwords</string>
+    <string name="xd_bl_ssh_note">The way in for tools and agents to manage this system. Port %1$d, keys only, never passwords</string>
     <string name="xd_bl_ssh_where">Address</string>
     <string name="xd_bl_ssh_start">Start SSH only</string>
     <string name="xd_bl_ssh_start_note">Without the desktop, no screen needed; the switch above stops SSH</string>

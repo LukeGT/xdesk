@@ -311,6 +311,10 @@ static void state_changed(GFileMonitor *m,GFile *file,GFile *other,GFileMonitorE
         refresh_mac_settings(p);
     if (p->settings && (!g_strcmp0(name,"ubuntu-state") || !g_strcmp0(target,"ubuntu-state")))
         update_ubuntu_controls(p);
+    if(p->settings && (!g_strcmp0(name,"ubuntu-region") || !g_strcmp0(target,"ubuntu-region")))
+        load_region(linux_controls(p));
+    if(p->settings && (!g_strcmp0(name,"ubuntu-ssh") || !g_strcmp0(target,"ubuntu-ssh")))
+        load_ssh(linux_controls(p));
     g_free(name); g_free(target);
 }
 static void destroy(XfcePanelPlugin *plugin,Panel *p) {

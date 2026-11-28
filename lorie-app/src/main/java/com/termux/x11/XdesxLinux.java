@@ -30,7 +30,10 @@ final class XdesxLinux implements AutoCloseable {
     private final BuiltinLinux.Listener listener = this::changed;
     private volatile boolean closed;
     private boolean listed;
+    private boolean settingsRequested;
+    private boolean checkedSshStartup;
     private Process session, video;
+    private String sessionLanguage, sessionZone;
     private final AudioRoute audioRoute;
     private AudioPlayer audio;
 
@@ -81,6 +84,14 @@ final class XdesxLinux implements AutoCloseable {
             String phase = linux.canCancelDownload() ? "busy-download" : installing ? "busy"
                     : installed ? "ready" : cancelled ? "paused" : "available";
             publish("ubuntu-state", phase + "\n" + status);
+            if (installed && !installing && !checkedSshStartup) {
+                checkedSshStartup = true;
+                if (linux.sshEnabled() && !linux.sshKeys().isEmpty()) linux.startSsh();
+            }
+            if (settingsRequested && !installing) {
+                if (installed && !listed) publishRegion();
+                publishSsh(installed);
+            }
             if (installed && !installing && !listed) refreshApps();
             if (!installed) {
                 keys.clear();
@@ -138,6 +149,107 @@ final class XdesxLinux implements AutoCloseable {
         }
     }
 
+    void regionSourceChanged() {
+        submit(() -> {
+            if (settingsRequested && linux.installed() && linux.state() != BuiltinLinux.State.INSTALLING
+                    && linux.state() != BuiltinLinux.State.STOPPING) publishRegion();
+        });
+    }
+
+    private synchronized boolean sessionNeedsRegion(String language, String zone) {
+        return session != null && session.isAlive()
+                && (!language.equals(sessionLanguage) || !zone.equals(sessionZone));
+    }
+
+    private boolean pendingRegion(String language, String zone, String systemLanguage, String systemZone) {
+        String targetLanguage = "system".equals(language) ? systemLanguage : language;
+        String targetZone = "system".equals(zone) ? systemZone : zone;
+        return !targetLanguage.equals(linux.ubuntuLanguage()) || !targetZone.equals(linux.ubuntuTimeZone())
+                || sessionNeedsRegion(targetLanguage, targetZone);
+    }
+
+    private void publishRegion() throws IOException {
+        String language = linux.ubuntuLanguageChoice(), zone = linux.ubuntuTimeZoneChoice();
+        String systemLanguage = linux.systemUbuntuLanguage(), systemZone = linux.systemUbuntuTimeZone();
+        StringBuilder state = new StringBuilder().append(language).append('\n').append(zone).append('\n')
+                .append("P ").append(pendingRegion(language, zone, systemLanguage, systemZone) ? 1 : 0).append('\n')
+                .append("E ").append(systemLanguage).append('\t').append(systemZone).append('\n')
+                .append("L system\nZ system\n");
+        for (String id : linux.ubuntuLanguages()) {
+            state.append("L ").append(id);
+            if (!id.startsWith("C.")) {
+                java.util.Locale locale = java.util.Locale.forLanguageTag(id.split("\\.",2)[0].replace('_','-'));
+                if (!locale.getLanguage().isEmpty()) state.append('\t').append(locale.getDisplayName(locale));
+            }
+            state.append('\n');
+        }
+        for (String id : linux.ubuntuTimeZones()) state.append("Z ").append(id).append('\n');
+        publish("ubuntu-region", state.toString());
+    }
+
+    private void publishSsh(boolean installed) throws IOException {
+        boolean enabled = installed && linux.sshEnabled();
+        boolean lan = linux.sshLan();
+        StringBuilder state = new StringBuilder().append(enabled ? 1 : 0).append('\t')
+                .append(lan ? 1 : 0).append('\t').append(linux.sshPhase()).append('\t')
+                .append(enabled && linux.sshdUp() ? 1 : 0).append('\t').append(linux.sshPort()).append('\n')
+                .append("A 127.0.0.1\n");
+        if (lan && installed) {
+            try {
+                java.util.Enumeration<java.net.NetworkInterface> interfaces = java.net.NetworkInterface.getNetworkInterfaces();
+                while (interfaces != null && interfaces.hasMoreElements()) {
+                    java.net.NetworkInterface network = interfaces.nextElement();
+                    if (!network.isUp() || network.isLoopback()) continue;
+                    for (java.net.InetAddress ip : java.util.Collections.list(network.getInetAddresses())) {
+                        if (!ip.isLinkLocalAddress() && !ip.isLoopbackAddress())
+                            state.append("A ").append(ip.getHostAddress()).append('\n');
+                    }
+                }
+            } catch (java.net.SocketException e) { Log.w("XDesX","SSH addresses",e); }
+        }
+        if (installed) for (String key : linux.sshKeys()) state.append("K ").append(key).append('\n');
+        publish("ubuntu-ssh", state.toString());
+    }
+
+    private static String decodeSetting(String payload) {
+        return new String(java.util.Base64.getDecoder().decode(payload), StandardCharsets.UTF_8);
+    }
+
+    private void applyRegion(String payload) throws IOException, InterruptedException {
+        String[] ids = decodeSetting(payload).split("\n",-1);
+        if (ids.length != 2) throw new IOException("Invalid Ubuntu region");
+        if (ids[0].equals(linux.ubuntuLanguageChoice()) && ids[1].equals(linux.ubuntuTimeZoneChoice())
+                && !pendingRegion(ids[0], ids[1], linux.systemUbuntuLanguage(), linux.systemUbuntuTimeZone())) return;
+        publish("ubuntu-state","busy\n" + context.getString(com.termux.x11.app.R.string.xu_region_applying));
+        try {
+            linux.applyUbuntuRegion(ids[0], ids[1]);
+            if (sessionNeedsRegion(linux.ubuntuLanguage(), linux.ubuntuTimeZone())) {
+                stopGuestForMaintenance();
+                startSession();
+            }
+            refreshApps();
+        } finally {
+            try { publishRegion(); } finally { changed(); }
+        }
+    }
+
+    private void sshAction(String command) throws IOException {
+        if (linux.sshPhase() != BuiltinLinux.SSH_IDLE) return;
+        if (command.equals("on") || command.equals("retry")) {
+            if (linux.sshKeys().isEmpty()) throw new IOException(context.getString(com.termux.x11.app.R.string.xu_ssh_key_first));
+            linux.setSsh(true);
+        } else if (command.equals("off")) linux.setSsh(false);
+        else if (command.startsWith("lan-")) linux.setSshLan(command.equals("lan-on"));
+        else if (command.startsWith("add-")) {
+            String key = decodeSetting(command.substring(4));
+            if (key.contains("\n") || key.contains("\r") || !linux.addSshKey(key))
+                throw new IOException(context.getString(com.termux.x11.app.R.string.xd_bl_ssh_bad_key));
+        } else if (command.startsWith("del-") && !linux.removeSshKey(decodeSetting(command.substring(4)))) {
+            throw new IOException(context.getString(com.termux.x11.app.R.string.xd_bl_ssh_failed));
+        }
+        publishSsh(true);
+    }
+
     void action(String verb) {
         submit(() -> {
             if (verb.equals("cancel")) { linux.cancelDownload(); return; }
@@ -145,9 +257,21 @@ final class XdesxLinux implements AutoCloseable {
                 if (!linux.installed()) linux.install();
                 return;
             }
+            if (verb.equals("status")) {
+                settingsRequested = true;
+                if (linux.installed() && linux.state() != BuiltinLinux.State.INSTALLING && linux.state() != BuiltinLinux.State.STOPPING) {
+                    publishRegion();
+                    publishSsh(true);
+                }
+                return;
+            }
             if (!linux.installed()) throw new IOException(context.getString(com.termux.x11.app.R.string.xu_install_ubuntu_in_settings_first));
+            if (linux.state() == BuiltinLinux.State.INSTALLING || linux.state() == BuiltinLinux.State.STOPPING) return;
+            if (verb.startsWith("region-")) { applyRegion(verb.substring(7)); return; }
+            if (verb.startsWith("ssh-")) { sshAction(verb.substring(4)); return; }
             if (verb.equals("reset") || verb.equals("remove")) {
-                if (linux.state() == BuiltinLinux.State.INSTALLING || linux.state() == BuiltinLinux.State.STOPPING) return;
+                if (linux.sshPhase() != BuiltinLinux.SSH_IDLE)
+                    throw new IOException(context.getString(com.termux.x11.app.R.string.xu_guest_busy));
                 stopGuestForMaintenance();
                 keys.clear();
                 publish("ubuntu-apps","");
@@ -193,8 +317,11 @@ final class XdesxLinux implements AutoCloseable {
             if (closed) throw new InterruptedException();
             if (session != null && session.isAlive()) return false;
         }
+        String oldLanguage = linux.ubuntuLanguage();
         linux.prepareXdesx(desktop);
         launchSession();
+        if (!oldLanguage.equals(linux.ubuntuLanguage())) refreshApps();
+        if (settingsRequested) publishRegion();
         return true;
     }
 
@@ -209,6 +336,8 @@ final class XdesxLinux implements AutoCloseable {
             ProcessBuilder b = new ProcessBuilder(linux.xdesxCommand(desktop, "xdesk-session"));
             b.environment().remove("LD_PRELOAD");
             b.redirectErrorStream(true).redirectOutput(ProcessBuilder.Redirect.appendTo(new File(linux.logDir(), "xdesx-apps.log")));
+            sessionLanguage = linux.ubuntuLanguage();
+            sessionZone = linux.ubuntuTimeZone();
             session = b.start();
             stopAudio();
             audio = new AudioPlayer(new File(tmp,"xdesk-audio"),audioRoute);

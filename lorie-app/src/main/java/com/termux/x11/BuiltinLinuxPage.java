@@ -161,10 +161,10 @@ final class BuiltinLinuxPage {
         int phase = bl.sshPhase();
         if (phase != BuiltinLinux.SSH_IDLE) {
             // Between states the switch waits (owner, 24 November): it turns once SSH has really stopped or started
-            s.infoRow(ssh, c.getString(R.string.xd_bl_ssh), c.getString(R.string.xd_bl_ssh_note),
+            s.infoRow(ssh, c.getString(R.string.xd_bl_ssh), c.getString(R.string.xd_bl_ssh_note, bl.sshPort()),
                 c.getString(phase == BuiltinLinux.SSH_STOPPING ? R.string.xd_bl_ssh_stopping : R.string.xd_bl_ssh_starting));
         } else {
-            s.switchRow(ssh, c.getString(R.string.xd_bl_ssh), c.getString(R.string.xd_bl_ssh_note), bl.sshEnabled(), bl::setSsh);
+            s.switchRow(ssh, c.getString(R.string.xd_bl_ssh), c.getString(R.string.xd_bl_ssh_note, bl.sshPort()), bl.sshEnabled(), bl::setSsh);
         }
         if (!bl.sshEnabled()) return;
         boolean up = bl.sshRunning();
@@ -201,7 +201,7 @@ final class BuiltinLinuxPage {
 
     /** Where SSH can be reached: this phone only, or also its Wi-Fi / Tailscale addresses. */
     private String addresses() {
-        int port = BuiltinLinux.SSH_PORT;
+        int port = bl.sshPort();
         StringBuilder sb = new StringBuilder("ssh -p " + port + " root@127.0.0.1");
         if (!bl.sshLan()) return sb.toString();
         try {
