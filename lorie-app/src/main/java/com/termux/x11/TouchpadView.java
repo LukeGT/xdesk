@@ -27,7 +27,7 @@ final class TouchpadView extends View {
     private final Touchpad pad;
     private final java.util.function.BooleanSupplier systemPointerRoute;
     private final Touches touches = new Touches();
-    private boolean used;
+    private boolean used, desktopStyled, desktopDark;
 
     TouchpadView(Context c, final GestureOutput output) {
         this(c, output, null);
@@ -57,7 +57,10 @@ final class TouchpadView extends View {
     }
 
     void desktopAppearance(boolean dark) {
-        setBackgroundColor(dark ? 0xff222326 : 0xfff2f3f6);
+        if(desktopStyled && desktopDark==dark)return;
+        desktopStyled=true;
+        desktopDark=dark;
+        setBackground(new DesktopPadSurface(density,dark));
         hint.setColor(dark ? 0xffaeb1ba : 0xff5b606b);
         invalidate();
     }

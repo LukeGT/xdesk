@@ -244,7 +244,7 @@ public final class XdesxActivity extends Activity implements DisplayManager.Disp
     private void sizePhoneScreen() {
         WindowMetrics metrics=getWindowManager().getCurrentWindowMetrics();
         android.graphics.Rect bounds=metrics.getBounds();
-        boolean side=phoneMode && bounds.width()>bounds.height();
+        boolean side=bounds.width()>bounds.height();
         WindowManager.LayoutParams attrs=getWindow().getAttributes();
         int cutoutMode=side?WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS:normalCutout;
         if (attrs.layoutInDisplayCutoutMode!=cutoutMode) {
@@ -264,7 +264,14 @@ public final class XdesxActivity extends Activity implements DisplayManager.Disp
         column.setOrientation(side?android.widget.LinearLayout.HORIZONTAL:android.widget.LinearLayout.VERTICAL);
         // The rail is on a physical edge, independently of the phone language.
         column.setLayoutDirection(side?View.LAYOUT_DIRECTION_LTR:View.LAYOUT_DIRECTION_LOCALE);
-        pad.setVisibility(side?View.GONE:View.VISIBLE);
+        pad.setVisibility(side && phoneMode ? View.GONE : View.VISIBLE);
+        android.widget.LinearLayout.LayoutParams padParams=(android.widget.LinearLayout.LayoutParams)pad.getLayoutParams();
+        int padWidth=side?0:-1, padHeight=side?-1:0;
+        if(padParams.width!=padWidth || padParams.height!=padHeight){
+            padParams.width=padWidth;
+            padParams.height=padHeight;
+            pad.setLayoutParams(padParams);
+        }
         android.widget.LinearLayout.LayoutParams params=(android.widget.LinearLayout.LayoutParams)phoneViewport.getLayoutParams();
         int width=side?0:-1,height=side?-1:bounds.height()/2;
         if (params.height!=height || params.width!=width) {
@@ -413,7 +420,7 @@ public final class XdesxActivity extends Activity implements DisplayManager.Disp
 
     @Override public void onConfigurationChanged(android.content.res.Configuration config) {
         super.onConfigurationChanged(config);
-        if (phoneMode) sizePhoneScreen();
+        if (controls!=null) sizePhoneScreen();
         refreshPhoneControls();
         if(panel!=null)panel.publish();
     }
@@ -531,7 +538,7 @@ public final class XdesxActivity extends Activity implements DisplayManager.Disp
         blankScreen.setVisibility(View.GONE);
         layout.addView(blankScreen,new android.widget.FrameLayout.LayoutParams(-1,-1));
         layout.setOnApplyWindowInsetsListener((v,insets) -> {
-            if (phoneMode) sizePhoneScreen();
+            if (controls!=null) sizePhoneScreen();
             boolean visible=insets.isVisible(WindowInsets.Type.ime());
             if (phoneImeVisible!=visible) {
                 phoneImeVisible=visible;
@@ -542,6 +549,7 @@ public final class XdesxActivity extends Activity implements DisplayManager.Disp
             return v.onApplyWindowInsets(insets);
         });
         setContentView(layout);
+        sizePhoneScreen();
         displays = getSystemService(DisplayManager.class);
         displays.registerDisplayListener(this,null);
         devices=getSystemService(InputManager.class);
@@ -962,7 +970,7 @@ public final class XdesxActivity extends Activity implements DisplayManager.Disp
     }
     public void onDisplayAdded(int id) { place(); }
     public void onDisplayChanged(int id) {
-        if (phoneMode && getDisplay()!=null && id==getDisplay().getDisplayId()) sizePhoneScreen();
+        if (controls!=null && getDisplay()!=null && id==getDisplay().getDisplayId()) sizePhoneScreen();
     }
     public void onDisplayRemoved(int id) { if (external == id) endDesktop(); }
     private void error(String s) {
