@@ -1004,7 +1004,12 @@ final class SettingsUi {
             f.setSingleLine(true);
             f.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(1)});
             f.setTextColor(Style.TEXT);
-            f.setTextSize(28);
+            f.setTextSize(36);
+            f.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+            f.setIncludeFontPadding(false);
+            f.setSelectAllOnFocus(true);
+            // A one-digit field never scrolls. A single-line scrolling layout can offset its centered digit.
+            f.setHorizontallyScrolling(false);
             f.setGravity(Gravity.CENTER);
             f.setBackground(Style.rounded(c, Style.SURFACE_RAISED, 14));
             f.setPadding(0, 0, 0, 0);

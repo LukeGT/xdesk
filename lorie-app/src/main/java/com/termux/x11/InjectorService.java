@@ -837,7 +837,7 @@ public class InjectorService extends IInjector.Stub {
                 String component = name.substring("XDesX ".length());
                 int profile = component.lastIndexOf('@');
                 windowRecents.begin(id, component.split("/", 2)[0], profile < 0 ? "current" : component.substring(profile + 1));
-                imes.windowKeyboard(id,ImePlacement.hasPhysicalKeyboard());
+                setWindowKeyboard(id,ImePlacement.hasPhysicalKeyboard());
             }
             Log.i(TAG, "display " + id + " made, " + width + "x" + height + " " + dpi + " dpi");
             return id;
@@ -907,7 +907,8 @@ public class InjectorService extends IInjector.Stub {
                     || vd.getDisplay().getName().endsWith("/"+XdesxMacActivity.class.getName())) return -1;
             if (xdesxNativeDisplay >= 0 ? xdesxFullscreenWindow != window : xdesxEditor != window) return -1;
             int target = xdesxNativeDisplay >= 0 ? xdesxNativeDisplay : window;
-            if (phoneImeDisplay == target) return restorePhoneIme() ? 0 : -1;
+            if (phoneImeDisplay == target && !(receiverDesktop && !ImePlacement.hasPhysicalKeyboard()))
+                return restorePhoneIme() ? 0 : -1;
             if (!restorePhoneIme() || !imes.target(target,true)) return -1;
             phoneImeDisplay = target;
             post(() -> {
@@ -922,7 +923,7 @@ public class InjectorService extends IInjector.Stub {
     private boolean restorePhoneIme() {
         if (phoneImeDisplay < 0) return true;
         boolean restored=phoneImeDisplay==xdesxNativeDisplay ? imes.target(phoneImeDisplay,false) :
-                imes.windowKeyboard(phoneImeDisplay,ImePlacement.hasPhysicalKeyboard());
+                setWindowKeyboard(phoneImeDisplay,ImePlacement.hasPhysicalKeyboard());
         if (!restored) return false;
         phoneImeDisplay = -1;
         return true;
@@ -1012,10 +1013,33 @@ public class InjectorService extends IInjector.Stub {
         }
     }
 
+    private boolean receiverDesktop;
+
+    private boolean setWindowKeyboard(int display, boolean hardware) {
+        if (receiverDesktop && !hardware) return imes.target(display, true);
+        return imes.windowKeyboard(display, hardware);
+    }
+
+    private void setReceiverDesktop(boolean enabled) {
+        if (receiverDesktop == enabled) return;
+        restorePhoneIme();
+        receiverDesktop = enabled;
+        refreshWindowKeyboard();
+    }
+
+    @Override public boolean routeXdesxReceiver(int id) {
+        return routeDesktop(id, true);
+    }
+
     @Override public boolean routeXdesxDesktop(int id) {
+        return routeDesktop(id, false);
+    }
+
+    private boolean routeDesktop(int id, boolean receiver) {
         synchronized(appDisplays) {
             if(sessionOver || xdesxFullscreenWindow>=0) return false;
             if(desktopDevices!=null && desktopTarget!=id) closeDesktopRoute();
+            setReceiverDesktop(receiver && id > 0);
             if(id<=0) return false;
             if(desktopDevices!=null) return true;
             try {
@@ -1051,6 +1075,7 @@ public class InjectorService extends IInjector.Stub {
         if(desktopDevices!=null) desktopDevices.close();
         desktopIme.restoreAll();
         desktopDevices=null;desktopTarget=-1;
+        setReceiverDesktop(false);
     }
     private volatile boolean padPointerVisible;
     // The watcher and its owner are scoped to one move of one Chrome task onto HDMI.
@@ -1340,7 +1365,7 @@ public class InjectorService extends IInjector.Stub {
                     android.view.Display display=vd.getDisplay();
                     if (display!=null && display.getDisplayId()!=phoneImeDisplay && display.getName().startsWith("XDesX ")
                             && !display.getName().endsWith("/"+XdesxMacActivity.class.getName()))
-                        imes.windowKeyboard(display.getDisplayId(),hardware);
+                        setWindowKeyboard(display.getDisplayId(),hardware);
                 }
             }
         });

@@ -175,7 +175,7 @@ public final class XdesxActivity extends Activity implements DisplayManager.Disp
         if(injector==null || external<=0 || desktopNative) return;
         try {
             if (fullWindow==null && !switching) HdmiScale.restore(this,injector,external);
-            desktopNative=injector.routeXdesxDesktop(external);
+            desktopNative=casting() ? injector.routeXdesxReceiver(external) : injector.routeXdesxDesktop(external);
             MainActivity.xdesxHardwareCursor(desktopNative && !phoneMode && !casting());
             if(desktopNative && mouse.hasPointerCapture()) mouse.releasePointerCapture();
         } catch(RemoteException e){error(e.toString());}
