@@ -70,11 +70,11 @@ public class NotifyService extends NotificationListenerService {
     }
 
     @Override public void onNotificationRemoved(StatusBarNotification sbn) {
-        NotifyCenter.get(this).removed(sbn.getKey());
+        NotifyCenter.get(this).removed(sbn);
     }
 
     @Override public void onNotificationRemoved(StatusBarNotification sbn, RankingMap rankingMap, int reason) {
-        NotifyCenter.get(this).removed(sbn.getKey());
+        NotifyCenter.get(this).removed(sbn);
     }
 
     /** A channel's importance or the filter's match changed: what shows may change, so the centre is made over. */

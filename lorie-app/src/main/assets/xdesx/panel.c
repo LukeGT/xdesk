@@ -29,6 +29,7 @@ typedef struct {
     GtkWidget *bell_art,*notification_popup;
     GtkWidget *ubuntu_status,*ubuntu_action,*ubuntu_manage;
     GtkWidget *resolution_label,*count_label,*mac_page;
+    GHashTable *notify_expanded;
     int notify_access,notify_ready,notify_names,notify_unread;
     Window dpi_owner;
     guint32 dpi_serial;
@@ -321,6 +322,7 @@ static void destroy(XfcePanelPlugin *plugin,Panel *p) {
     remove_fullscreen_bar(p);
     if(p->launcher) gtk_widget_hide(p->launcher);
     if(p->notification_popup) gtk_widget_hide(p->notification_popup);
+    if(p->notify_expanded) g_hash_table_unref(p->notify_expanded);
     if(p->settings) gtk_widget_destroy(p->settings);
     Display *d=GDK_DISPLAY_XDISPLAY(gdk_display_get_default());
     g_signal_handlers_disconnect_by_data(gdk_screen_get_default(),p);

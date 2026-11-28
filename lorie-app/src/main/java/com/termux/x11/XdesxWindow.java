@@ -59,6 +59,18 @@ final class XdesxWindow {
     boolean mac() { return component.endsWith("/"+XdesxMacActivity.class.getName()); }
     String label() { return mac()?"Mac":chrome()?"Chrome":context.getString(com.termux.x11.app.R.string.xu_application); }
     boolean chrome() { return component.startsWith("com.android.chrome/"); }
+    boolean matchesNotification(String pkg, int user) {
+        if (mac() || stopped || !component.startsWith(pkg+"/")) return false;
+        int at=component.lastIndexOf('@');
+        return at<0 ? user==android.os.Process.myUserHandle().hashCode() : component.substring(at+1).equals(Integer.toString(user));
+    }
+    boolean notificationReady() {
+        return !stopped && !nativeFullscreen && !minimized && !hdmiFirst && display>0 && reader!=null;
+    }
+    static final int OPEN_FAILED=-1, WAIT_FOR_TASK=0, OPEN_SENT=1;
+    synchronized int sendNotification(android.app.PendingIntent contentIntent) throws RemoteException {
+        return notificationReady() ? injector.openXdesxNotification(display,contentIntent) : OPEN_FAILED;
+    }
     boolean fullscreen() { return nativeFullscreen; }
     synchronized boolean toggle(int external,android.graphics.Bitmap cursor,int hotspot,int width,int height) throws RemoteException {
         if (stopped || display<0) return false;

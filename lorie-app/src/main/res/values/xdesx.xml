@@ -53,4 +53,5 @@
     <string name="xu_quit_app">Quit App</string>
     <string name="xu_region_applying">Applying Ubuntu settings…</string>
     <string name="xu_ssh_key_first">Add a public key first.</string>
+    <string name="xu_notification_open_failed">This notification could not be opened on the desktop.</string>
 </resources>

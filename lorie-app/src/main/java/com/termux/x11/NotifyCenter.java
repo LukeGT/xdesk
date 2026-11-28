@@ -48,6 +48,7 @@ final class NotifyCenter {
         boolean seen;
         /** A group's summary, shown while none of its group's messages is (NotifyCenter.posted). */
         boolean summary;
+        String rowId;
 
         Entry(String key, String pkg, String appLabel, String title, String text, long when,
               StatusBarNotification sbn, boolean matchesDnd) {
@@ -89,7 +90,7 @@ final class NotifyCenter {
     /** Summaries standing aside while their group has messages here, by key: they come back when it has none. */
     private final Map<String, NotifyService.Posted> suppressed = new HashMap<>();
     /** While a sync runs: whether each key that was here was read. Null otherwise. */
-    private Map<String, Boolean> syncing;
+    private Map<String, Entry> syncing;
     private int listVersion;
     /** When a rebind was last asked for (elapsedRealtime). */
     private static long lastRebind;
@@ -198,7 +199,10 @@ final class NotifyCenter {
         suppressed.remove(key);
         Entry e = new Entry(key, pkg, appLabel(pkg), titleOf(sbn), textOf(sbn), whenOf(sbn), sbn, p.matchesDnd);
         e.summary = p.summary;
-        e.seen = seed ? syncSeen(key) : old != null && old.seen;
+        Entry previous = syncing == null ? null : syncing.get(key);
+        boolean samePost = previous != null && previous.sbn.getPostTime() == sbn.getPostTime();
+        e.rowId = samePost ? previous.rowId : java.util.UUID.randomUUID().toString();
+        e.seen = seed ? !samePost || previous.seen : old != null && old.seen;
         if (old != null) drop(old);
         // A message came: its group's summary steps aside until the group has none again
         if (!p.summary) for (Entry s : summariesOf(pkg, groupKey)) {
@@ -222,8 +226,8 @@ final class NotifyCenter {
      * or not); gone: what went meanwhile; new ones enter read, without banners.
      */
     void sync(List<NotifyService.Posted> now) {
-        java.util.HashMap<String, Boolean> seen = new java.util.HashMap<>();
-        for (Group g : groups) for (Entry e : g.entries) seen.put(e.key, e.seen);
+        Map<String, Entry> seen = new HashMap<>();
+        for (Group g : groups) for (Entry e : g.entries) seen.put(e.key, e);
         syncing = seen;
         groups.clear();
         hiddenKeys.clear();
@@ -237,14 +241,16 @@ final class NotifyCenter {
         listChanged();
     }
 
-    /** During a sync, whether a key was read before it; one not here before counts as read. */
-    private boolean syncSeen(String key) {
-        Boolean s = syncing != null ? syncing.get(key) : null;
-        return s == null || s;
+    /** Cleared on the phone: it leaves the centre too (NOTIFY.md §2). */
+    void removed(StatusBarNotification removed) {
+        String key = removed.getKey();
+        Entry visible = find(key);
+        NotifyService.Posted hidden = suppressed.get(key);
+        StatusBarNotification current = visible != null ? visible.sbn : hidden != null ? hidden.sbn : null;
+        if (current == null || current.getPostTime() == removed.getPostTime()) removed(key);
     }
 
-    /** Cleared on the phone: it leaves the centre too (NOTIFY.md §2). */
-    void removed(String key) {
+    private void removed(String key) {
         boolean hidden = hiddenKeys.remove(key);
         suppressed.remove(key);
         Entry gone = find(key);
@@ -311,9 +317,34 @@ final class NotifyCenter {
         return true;
     }
 
+    boolean cancelRow(Entry entry) {
+        if (service == null || !entry.sbn.isClearable() || find(entry.key) != entry) return false;
+        // A repost can already be live at Android while its listener callback is queued.
+        try {
+            StatusBarNotification[] live = service.getActiveNotifications(new String[]{entry.key});
+            if (live == null || live.length != 1 || !entry.key.equals(live[0].getKey())
+                    || entry.sbn.getPostTime() != live[0].getPostTime() || !live[0].isClearable()) return false;
+            return cancel(entry.key);
+        } catch (RuntimeException e) {
+            return false;
+        }
+    }
+
     private Entry find(String key) {
         for (Group g : groups) for (Entry e : g.entries) if (e.key.equals(key)) return e;
         return null;
+    }
+
+    Entry currentRow(String key, String rowId) {
+        Entry e = find(key);
+        return e != null && e.rowId.equals(rowId) ? e : null;
+    }
+
+    void read(Entry entry) {
+        if (entry.seen || find(entry.key) != entry) return;
+        entry.seen = true;
+        unread--;
+        listChanged();
     }
 
     void clearAll() {

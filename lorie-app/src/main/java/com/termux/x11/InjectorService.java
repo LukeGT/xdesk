@@ -1336,6 +1336,43 @@ public class InjectorService extends IInjector.Stub {
         }
     }
 
+    /** Pin the notification to the established task on its owned window display. Fail closed
+     * on systems that cannot provide task targeting rather than sending an unplaced intent. */
+    @Override public int openXdesxNotification(int display, android.app.PendingIntent intent) {
+        synchronized (appDisplays) {
+            VirtualDisplay vd=appDisplays.get(display);
+            if (sessionOver || display<=0 || vd==null || xdesxNativeDisplay>=0 || intent==null
+                    || android.os.Build.VERSION.SDK_INT<31 || !intent.isActivity()) return XdesxWindow.OPEN_FAILED;
+            String pkg=intent.getCreatorPackage();
+            android.os.UserHandle user=intent.getCreatorUserHandle();
+            if (pkg==null || user==null || !vd.getDisplay().getName().startsWith("XDesX "+pkg+"/")) return XdesxWindow.OPEN_FAILED;
+            long identity=Binder.clearCallingIdentity();
+            try {
+                Object atm=TaskMover.taskManager();
+                java.util.List<?> tasks=(java.util.List<?>)atm.getClass()
+                        .getMethod("getAllRootTaskInfosOnDisplay",int.class).invoke(atm,display);
+                for (Object info:tasks) {
+                    if (!TaskMover.hasBasePackage(info,pkg) || info.getClass().getField("userId").getInt(info)!=user.hashCode())
+                        continue;
+                    int task=info.getClass().getField("taskId").getInt(info);
+                    if (task<0) continue;
+                    android.app.ActivityOptions options=android.app.ActivityOptions.makeBasic();
+                    options.setLaunchDisplayId(display);
+                    options.getClass().getMethod("setLaunchTaskId",int.class).invoke(options,task);
+                    if (android.os.Build.VERSION.SDK_INT>=34)
+                        options.setPendingIntentBackgroundActivityStartMode(android.app.ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOWED);
+                    intent.send(AppDisplay.shellContext(),0,null,null,null,null,options.toBundle());
+                    return XdesxWindow.OPEN_SENT;
+                }
+                // The normal launcher command may return before Android publishes its root task.
+                return XdesxWindow.WAIT_FOR_TASK;
+            } catch (ReflectiveOperationException | android.app.PendingIntent.CanceledException | RuntimeException e) {
+                Log.w(TAG,"open desktop notification",e);
+            } finally { Binder.restoreCallingIdentity(identity); }
+            return XdesxWindow.OPEN_FAILED;
+        }
+    }
+
     @Override public android.graphics.Rect xdesxPortraitBounds(int display, String pkg) {
         android.graphics.Point size = new android.graphics.Point();
         synchronized (appDisplays) {

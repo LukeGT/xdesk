@@ -22,7 +22,7 @@ final class XdesxRuntime {
     private final List<String> apps=new ArrayList<>();
     private volatile LocalServerSocket socket;
     private java.lang.Process session;
-    private boolean closed;
+    private volatile boolean closed;
     private final XdesxNotifications notifications;
     XdesxRuntime(Context c,XdesxNotifications notifications) { this.notifications=notifications; context=c.getApplicationContext(); prefix=new File(c.getFilesDir(),"xd"); }
     private File path(String name) { return new File(prefix,name); }
@@ -123,6 +123,7 @@ final class XdesxRuntime {
         for (AppCatalog.App app:entries) {
             if (app.inOtherProfile()) profiledPackages.add(app.packageName);
         }
+        Map<String,String> notificationIcons=new HashMap<>();
         for (AppCatalog.App app:entries) {
             int i=apps.size();
             apps.add(app.component());
@@ -130,12 +131,14 @@ final class XdesxRuntime {
             if (!app.inOtherProfile() && profiledPackages.contains(app.packageName))
                 label=context.getString(com.termux.x11.app.R.string.xdesx_original_app,label);
             String icon=launcherIcon(catalog,app);
+            if(icon.startsWith("/")) notificationIcons.putIfAbsent(app.packageInUser(),icon);
             text("titles/"+i,label);
             // Preserve existing layout keys for originals. Each profile owns its X selection.
             text("titles/"+i+".class",app.inOtherProfile()?app.packageInUser():app.packageName);
             windowIcon(i,icon);
             menu.append(i).append('\t').append(label).append('\t').append(icon).append("\tandroid\t").append(app.component()).append('\n');
         }
+        notifications.setIcons(notificationIcons);
         int mac=apps.size();
         apps.add(new ComponentName(context,XdesxMacActivity.class).flattenToString());
         text("titles/"+mac,context.getString(com.termux.x11.app.R.string.xu_mac_screen_sharing));
@@ -170,6 +173,29 @@ final class XdesxRuntime {
             "<servicedir>"+dir+"/services</servicedir><policy context=\"default\"><allow send_destination=\"*\"/><allow receive_sender=\"*\"/><allow own=\"*\"/></policy></busconfig>");
         text("services/org.xfce.Xfconf.service","[D-BUS Service]\nName=org.xfce.Xfconf\nExec="+dir+"/lib/xfce4/xfconf/xfconfd\n");
     }
+    /** Use the launcher's X client so the same selection also restores a minimized window. */
+    boolean requestAppWindow(String pkg, int user) {
+        if (closed || socket == null) return false;
+        String suffix=user==android.os.Process.myUserHandle().hashCode() ? "" : "@"+user;
+        for (int i=0;i<apps.size();i++) {
+            String component=apps.get(i);
+            int at=component.lastIndexOf('@');
+            if (!component.startsWith(pkg+"/") || !(at<0?"":component.substring(at)).equals(suffix)) continue;
+            ProcessBuilder client=new ProcessBuilder(path("bin/xdesx-window").getPath(),
+                    Integer.toString(i),path("titles/"+i).getPath()).directory(prefix);
+            Map<String,String> env=client.environment();
+            env.remove("LD_PRELOAD");
+            env.put("DISPLAY",":19");
+            env.put("TMPDIR",path("tmp").getPath());
+            env.put("XDESX_MENU",socketName);
+            env.put("LD_LIBRARY_PATH",path("lib").getPath());
+            client.redirectErrorStream(true).redirectOutput(new File("/dev/null"));
+            try { client.start(); return true; }
+            catch (IOException | RuntimeException e) { android.util.Log.w("XDesX","activate notification window",e); return false; }
+        }
+        return false;
+    }
+
     void run(Menu menu) throws Exception {
         unpack(); configure();
         String dir=prefix.getPath();
@@ -202,7 +228,7 @@ final class XdesxRuntime {
                         try {peer.getOutputStream().write(notifications.rows());} catch(IOException ignored) {}
                         continue;
                     }
-                    if(line!=null && line.matches("action (caret -?[0-9]{1,6} -?[0-9]{1,6} [0-9]{1,4}|notify-(access|seen|clear|names|summary|rebind|[a-f0-9-]{36})|mac-save-[A-Za-z0-9+/=]{1,4096}|mac-remove-[0-9a-f]{8}|cursor-image|wallpaper-pick|linux-install|linux-cancel|linux-reset|linux-remove|linux-refresh|linux-status|linux-region-[A-Za-z0-9+/=]{1,512}|linux-ssh-(on|off|lan-on|lan-off|retry|(add|del)-[A-Za-z0-9+/=]{1,8192})|linux-(full-)?[0-9a-f]{32}|recover|(mouse|pad)-(75|100|150)|(reverse|remember)-(0|1)|limit-(2|3|4|6)|ime-picker|ime-set-[0-9a-f]{32}|exit-desktop|x-fullscreen-(on|off)|lang-[0-3]|appearance-[0-2]|scale-(100|133|167|200)|render-(50|75|100)|confirm-(50|75|100)|full-[0-9a-f]{32})")) {
+                    if(line!=null && line.matches("action (caret -?[0-9]{1,6} -?[0-9]{1,6} [0-9]{1,4}|notify-(access|names|summary|rebind|(open|read|dismiss)-[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12})|mac-save-[A-Za-z0-9+/=]{1,4096}|mac-remove-[0-9a-f]{8}|cursor-image|wallpaper-pick|linux-install|linux-cancel|linux-reset|linux-remove|linux-refresh|linux-status|linux-region-[A-Za-z0-9+/=]{1,512}|linux-ssh-(on|off|lan-on|lan-off|retry|(add|del)-[A-Za-z0-9+/=]{1,8192})|linux-(full-)?[0-9a-f]{32}|recover|(mouse|pad)-(75|100|150)|(reverse|remember)-(0|1)|limit-(2|3|4|6)|ime-picker|ime-set-[0-9a-f]{32}|exit-desktop|x-fullscreen-(on|off)|lang-[0-3]|appearance-[0-2]|scale-(100|133|167|200)|render-(50|75|100)|confirm-(50|75|100)|full-[0-9a-f]{32})")) {
                         menu.selected("action",line.substring(7)); continue;
                     }
                     if(line==null || !line.matches("[0-9a-f]{32} (hdmi:)?(mac-[0-9a-f]{8}|[0-9]{1,6})")) continue;

@@ -604,6 +604,7 @@ public final class XdesxActivity extends Activity implements DisplayManager.Disp
         try { linux = new XdesxLinux(this, this::error); }
         catch (IOException e) { error(e.toString()); }
         notifications=new XdesxNotifications(this);
+        notifications.setOpener(this::openNotification);
         runtime=new XdesxRuntime(this,notifications);
         new Thread(() -> {
             try { runtime.run((key,app) -> runOnUiThread(() -> openWindow(key,app,SystemClock.elapsedRealtime()+25000))); }
@@ -1046,6 +1047,58 @@ public final class XdesxActivity extends Activity implements DisplayManager.Disp
         Log.e("XDesX",s);
         runOnUiThread(() -> Toast.makeText(this,s,Toast.LENGTH_LONG).show());
     }
+    private XdesxWindow notificationWindow(String pkg,int user) {
+        for (XdesxWindow window:windows.values()) if (window.matchesNotification(pkg,user)) return window;
+        return null;
+    }
+
+    private boolean openNotification(android.service.notification.StatusBarNotification notification) {
+        android.app.PendingIntent intent=notification.getNotification().contentIntent;
+        String pkg=notification.getPackageName();
+        int user=notification.getUser().hashCode();
+        if (intent==null || !pkg.equals(intent.getCreatorPackage()) || !notification.getUser().equals(intent.getCreatorUserHandle())
+                || external<0 || switching || fullWindow!=null || runtime==null || injector==null || isFinishing()) {
+            error(getString(com.termux.x11.app.R.string.xu_notification_open_failed));
+            return false;
+        }
+        if (notificationWindow(pkg,user)==null && windows.size()>=panel.limit) {
+            error(getString(com.termux.x11.app.R.string.xu_window_limit,panel.limit));
+            return false;
+        }
+        if (!runtime.requestAppWindow(pkg,user)) {
+            error(getString(com.termux.x11.app.R.string.xu_notification_open_failed));
+            return false;
+        }
+        awaitNotificationWindow(pkg,user,intent,external,SystemClock.uptimeMillis()+15000);
+        return true;
+    }
+
+    private void awaitNotificationWindow(String pkg,int user,android.app.PendingIntent intent,int desktop,long deadline) {
+        if (isDestroyed() || isFinishing()) return;
+        XdesxWindow window=notificationWindow(pkg,user);
+        if (external==desktop && !switching && fullWindow==null) {
+            if (window!=null && window.notificationReady()) {
+                new Thread(()->{
+                    try {
+                        while (true) {
+                            int result=window.sendNotification(intent);
+                            if (result==XdesxWindow.OPEN_SENT) return;
+                            if (result!=XdesxWindow.WAIT_FOR_TASK || SystemClock.uptimeMillis()>=deadline) break;
+                            SystemClock.sleep(180);
+                        }
+                    } catch (RemoteException | RuntimeException e) { Log.w("XDesX","open notification",e); }
+                    runOnUiThread(()->{if(!isDestroyed() && !isFinishing()) error(getString(com.termux.x11.app.R.string.xu_notification_open_failed));});
+                },"xdesx-open-notification").start();
+                return;
+            }
+            if (SystemClock.uptimeMillis()<deadline) {
+                settingsHandler.postDelayed(()->awaitNotificationWindow(pkg,user,intent,desktop,deadline),100);
+                return;
+            }
+        }
+        error(getString(com.termux.x11.app.R.string.xu_notification_open_failed));
+    }
+
     private void openWindow(String key,String app,long deadline) {
         if (isDestroyed()) return;
         if ("action".equals(key)) { panelAction(app); return; }
