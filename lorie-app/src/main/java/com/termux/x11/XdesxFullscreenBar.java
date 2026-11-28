@@ -110,6 +110,18 @@ final class XdesxFullscreenBar {
     private final int[] padOrigin = new int[2];
     private View padPressed;
 
+    // Direct screen gestures bypass Android window hit testing. Reserve the same overlay
+    // windows, including their padding and the edge strip, without activating any control.
+    boolean coversPoint(int x, int y) {
+        return !closed && !game && ((edgeAttached && covers(edge,x,y)) || (attached && covers(bar,x,y)));
+    }
+
+    private boolean covers(View target, int x, int y) {
+        target.getLocationOnScreen(padOrigin);
+        int left=padOrigin[0], top=padOrigin[1]-Math.round(target.getTranslationY());
+        return x>=left && x<left+target.getWidth() && y>=top && y<top+target.getHeight();
+    }
+
     // Route the Mac touchpad click to the same control as a physical pointer.
     boolean padEvent(int x, int y, int op, int button, boolean down) {
         int width = windows.getCurrentWindowMetrics().getBounds().width();

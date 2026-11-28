@@ -128,6 +128,7 @@ public final class XdesxActivity extends Activity implements DisplayManager.Disp
         if(functionKeys!=null)functionKeys.release();
         releasePhoneKeys(-1);
         mouse.releaseMouse();
+        if (phoneViewport!=null) phoneViewport.cancelGestures();
         if (w.mac()) ScreenShareActivity.releaseInput(w.fullscreen()?external:w.displayId());
         switching=true;
         syncDesktopKeys();
@@ -410,18 +411,44 @@ public final class XdesxActivity extends Activity implements DisplayManager.Disp
             else {phoneMode=false; sizePhoneScreen(); phoneViewport.setVisibility(View.GONE); place();}
         }
     }
+    private int phoneScrollDisplay=Display.INVALID_DISPLAY;
+    private XdesxWindow phoneScrollWindow;
+
+    private boolean phoneDesktopActive() {
+        return phoneMode && !switching && external>=0 && external==phoneDisplay;
+    }
+
     private boolean beginPhoneScroll(float x,float y) {
-        if (fullWindow!=null) return false; // The native app handles its own touch scrolling.
-        if (switching || external!=phoneDisplay || external<0) return true;
-        input.warpTo(x/Math.max(1,phoneScreen.getWidth()-1),y/Math.max(1,phoneScreen.getHeight()-1));
+        if (!phoneDesktopActive()) return true;
+        if (fullWindow!=null && (!fullWindow.mac() || !ScreenShareActivity.beginPictureScroll(
+                external,x,y,toolbar==null?null:toolbar::coversPoint))) return false;
+        phoneScrollDisplay=external;
+        phoneScrollWindow=fullWindow;
+        if (fullWindow==null) placePhonePointer(x,y);
         return true;
     }
+
+    private void placePhonePointer(float x,float y) {
+        input.warpTo(x/Math.max(1,phoneScreen.getWidth()-1),y/Math.max(1,phoneScreen.getHeight()-1));
+    }
+
     private void movePhoneScroll(float dx,float dy) {
-        if (fullWindow!=null || switching || external!=phoneDisplay || external<0) return;
-        // DesktopInput sends 60 wheel units per step; X11 uses 120 units per detent.
-        float step=io.github.n2ray.xdesk.input.Tuning.SCROLL_STEP_DP*getResources().getDisplayMetrics().density/2f;
+        if (!phoneDesktopActive() || external!=phoneScrollDisplay || fullWindow!=phoneScrollWindow) return;
+        float step=io.github.n2ray.xdesk.input.Tuning.SCROLL_STEP_DP*getResources().getDisplayMetrics().density;
         float sign=panel!=null && panel.reverse?1:-1;
-        input.scrollFine(sign*dy/step,sign*dx/step,0);
+        float horizontal=sign*dx/step, vertical=sign*dy/step;
+        if (phoneScrollWindow!=null) {
+            ScreenShareActivity.scrollPicture(external,horizontal,vertical,toolbar==null?null:toolbar::coversPoint);
+        } else {
+            // DesktopInput uses 60 wheel units per step; X11 uses 120 per detent.
+            input.scrollFine(2*vertical,2*horizontal,0);
+        }
+    }
+
+    private void endPhoneScroll() {
+        if (phoneScrollWindow!=null) ScreenShareActivity.endPictureScroll(phoneScrollDisplay);
+        phoneScrollWindow=null;
+        phoneScrollDisplay=Display.INVALID_DISPLAY;
     }
     private void touchPhoneScreen(int action,float x,float y) {
         if (action==MotionEvent.ACTION_CANCEL && screenPressed) {
@@ -549,11 +576,18 @@ public final class XdesxActivity extends Activity implements DisplayManager.Disp
         phoneViewport=new PhoneDesktopViewport(this,this::touchPhoneScreen,new PhoneDesktopViewport.Scroll() {
             public boolean begin(float x,float y) {return beginPhoneScroll(x,y);}
             public void move(float dx,float dy) {movePhoneScroll(dx,dy);}
+            public void end() {endPhoneScroll();}
         },new PhoneDesktopViewport.DesktopActions() {
-            public boolean available(){return phoneMode && !switching && fullWindow==null && external>=0 && external==phoneDisplay;}
+            public boolean available(){return phoneDesktopActive() && (fullWindow==null || macStreamPad());}
+            public boolean canCycle(){return phoneDesktopActive() && fullWindow==null;}
             public void contextClick(float x,float y){
-                input.warpTo(x/Math.max(1,phoneScreen.getWidth()-1),y/Math.max(1,phoneScreen.getHeight()-1));
-                input.click(3);
+                if (!phoneDesktopActive()) return;
+                if (fullWindow==null) {
+                    placePhonePointer(x,y);
+                    input.click(3);
+                } else if (fullWindow.mac()) {
+                    ScreenShareActivity.pictureContextClick(external,x,y,toolbar==null?null:toolbar::coversPoint);
+                }
             }
             public void cycle(int direction){
                 viewportCycle.step(direction);
@@ -1115,7 +1149,7 @@ public final class XdesxActivity extends Activity implements DisplayManager.Disp
         if (controls!=null && getDisplay()!=null && id==getDisplay().getDisplayId()) sizePhoneScreen();
     }
     public void onDisplayRemoved(int id) {
-        if (id==external) { padCycle.finish(true); if (pad!=null) pad.cancel(); }
+        if (id==external) { if(phoneViewport!=null)phoneViewport.cancelGestures(); padCycle.finish(true); if (pad!=null) pad.cancel(); }
         if(id==castDisplay){
             castDisplay=Display.INVALID_DISPLAY;
             if(external!=id)return;
@@ -1206,7 +1240,12 @@ public final class XdesxActivity extends Activity implements DisplayManager.Disp
                 if (fullWindow==null || (requested!=null && requested.awaitingHdmi())) toggleWindow(requested);
             }),
             () -> runOnUiThread(() -> {
-                if (windows.remove(key)==fullWindow) { fullWindow=null; closeToolbar(); refreshPhoneControls(); syncDesktopKeys(); capture(); }
+                XdesxWindow closed=windows.remove(key);
+                if (closed!=null && closed==fullWindow) {
+                    if (phoneViewport!=null) phoneViewport.cancelGestures();
+                    fullWindow=null;
+                    closeToolbar(); refreshPhoneControls(); syncDesktopKeys(); capture();
+                }
                 panel.opened=windows.size(); panel.publish();
             }));
         w.density(Math.round(160*panel.scale/100f));

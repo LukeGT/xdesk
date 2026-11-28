@@ -116,6 +116,7 @@ public final class ScreenShareActivity extends Activity implements SurfaceHolder
 
     private void releaseDesktopInput() {
         windowButtons = 0;
+        pictureScrollDisplay = -1;
         mice.clear();
         padButtons = 0;
         if (desktopInput != null) desktopInput.releaseAll();
@@ -157,6 +158,70 @@ public final class ScreenShareActivity extends Activity implements SurfaceHolder
         ScreenShareActivity a = onDisplay(display);
         return a != null && a.acceptsInput(display) && a.view != null &&
                 a.view.getWidth() > 0 && a.view.getHeight() > 0;
+    }
+
+    public interface PictureOverlay {
+        boolean covers(int displayX, int displayY);
+    }
+
+    private int pictureScrollDisplay = -1;
+    private float pictureScrollX, pictureScrollY;
+
+    // Phone viewport coordinates have already been transformed to target display pixels.
+    // A surface may be centered inside that display with letterbox bars.
+    private boolean picturePoint(float x, float y, PictureOverlay overlay) {
+        if (view == null || !Float.isFinite(x) || !Float.isFinite(y)) return false;
+        view.getLocationOnScreen(pictureOrigin);
+        float localX = x - pictureOrigin[0], localY = y - pictureOrigin[1];
+        int w = view.getWidth(), h = view.getHeight();
+        if (localX < 0 || localY < 0 || localX >= w || localY >= h ||
+                (overlay != null && overlay.covers((int)x, (int)y))) return false;
+        padPosition[0] = Math.min(1f, localX / Math.max(1, w - 1));
+        padPosition[1] = Math.min(1f, localY / Math.max(1, h - 1));
+        return true;
+    }
+
+    /** A live viewer owns the whole surface, including a gesture starting in a letterbox or overlay. */
+    public static boolean beginPictureScroll(int display, float x, float y, PictureOverlay overlay) {
+        ScreenShareActivity a = onDisplay(display);
+        if (a == null) return false;
+        a.pictureScrollDisplay = -1;
+        if (a.picturePoint(x, y, overlay)) {
+            a.pictureScrollDisplay = display;
+            a.pictureScrollX = x;
+            a.pictureScrollY = y;
+            a.desktopInput.moveToFraction(a.padPosition[0], a.padPosition[1]);
+        }
+        return true;
+    }
+
+    /** Wheel deltas are fractional detents, positive to the right and down. */
+    public static void scrollPicture(int display, float horizontal, float vertical, PictureOverlay overlay) {
+        ScreenShareActivity a = onDisplay(display);
+        if (a == null || a.pictureScrollDisplay != display ||
+                !Float.isFinite(horizontal) || !Float.isFinite(vertical)) return;
+        if (!a.picturePoint(a.pictureScrollX, a.pictureScrollY, overlay)) {
+            a.pictureScrollDisplay = -1;
+            return;
+        }
+        a.desktopInput.scrollAt(a.padPosition[0], a.padPosition[1], vertical, horizontal);
+    }
+
+    public static void endPictureScroll(int display) {
+        ScreenShareActivity a = onDisplay(display);
+        if (a != null) a.pictureScrollDisplay = -1;
+    }
+
+    public static boolean pictureContextClick(int display, float x, float y, PictureOverlay overlay) {
+        ScreenShareActivity a = onDisplay(display);
+        if (a == null) return false;
+        if (a.picturePoint(x, y, overlay)) {
+            a.desktopInput.moveToFraction(a.padPosition[0], a.padPosition[1]);
+            // The touchscreen must not release a right button held on a physical device or the pad.
+            a.desktopInput.deviceButton(Integer.MIN_VALUE, 3, true);
+            a.desktopInput.deviceButton(Integer.MIN_VALUE, 3, false);
+        }
+        return true;
     }
 
     /** The phone controller and the viewer share the main thread and the authenticated input session. */
