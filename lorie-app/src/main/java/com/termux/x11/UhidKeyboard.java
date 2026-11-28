@@ -65,10 +65,9 @@ final class UhidKeyboard {
             inputApi().getMethod("addUniqueIdAssociationByPort",String.class,String.class).invoke(service,port,uuid);
             associated = true;
             // Keep the same vendor/product for Android's per-keyboard layout selection.
-            // Supply a country hint for German PC keyboards without a saved preference.
-            boolean german = source.getKeyCharacterMap().get(KeyEvent.KEYCODE_Q,KeyEvent.META_ALT_ON | KeyEvent.META_ALT_RIGHT_ON)=='@'
-                && source.getKeyCharacterMap().get(KeyEvent.KEYCODE_2,KeyEvent.META_SHIFT_ON | KeyEvent.META_SHIFT_LEFT_ON)=='"';
-            result = create(german ? "de" : "us", WINDOW_NAME, port, source);
+            // The relay has no independent country preference. Verify Android's
+            // selected layout against the source before forwarding any keys.
+            result = create("physical", WINDOW_NAME, port, source);
             if (result == null) return null;
             long end = android.os.SystemClock.uptimeMillis()+1500;
             do {
@@ -150,7 +149,7 @@ final class UhidKeyboard {
         FileOutputStream out = null;
         try {
             out = new FileOutputStream("/dev/uhid");
-            int country = country(layout);
+            int country = source == null ? country(layout) : 0;
             ByteBuffer b = ByteBuffer.allocate(EVENT_SIZE).order(ByteOrder.LITTLE_ENDIAN);
             b.putInt(UHID_CREATE2);
             string(b, name, 128);

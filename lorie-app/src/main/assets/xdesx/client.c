@@ -5,6 +5,7 @@
 #include <X11/XKBlib.h>
 #include <X11/keysym.h>
 #include <X11/Xutil.h>
+#include <xkbcommon/xkbcommon.h>
 #include <xcb/dri3.h>
 #include <arpa/inet.h>
 #include <errno.h>
@@ -213,7 +214,8 @@ int main(int argc, char **argv) {
     // Reserve the package before asking Android to create its task. The X server
     // releases the selection when this client exits, including failed launches.
     Atom activate = XInternAtom(d, "_XDESX_ACTIVATE", False);
-    if (strcmp(identity,"xdesx.mac") != 0) {
+    const int mac = !strcmp(identity,"xdesx.mac");
+    if (!mac) {
         char name[sizeof(identity) + 32];
         snprintf(name,sizeof(name),"_XDESX_ANDROID_PACKAGE_%s",identity);
         Atom selection = XInternAtom(d,name,False);
@@ -361,6 +363,12 @@ int main(int argc, char **argv) {
                 KeySym sym = NoSymbol;
                 // A VNC keysym names the actual symbol, including the active group, Shift and AltGr.
                 XkbLookupKeySym(d, e.xkey.keycode, e.xkey.state, &consumed, &sym);
+                // Match the fullscreen sender's Unicode encoding for legacy X11
+                // text keysyms. Keep Latin-1, dead keys, keypad and modifiers intact.
+                if (mac && sym > 0xff && sym < 0xfd00) {
+                    uint32_t cp = xkb_keysym_to_utf32(sym);
+                    if (cp > 0xff) sym = 0x01000000u | cp;
+                }
                 unsigned locks = !!(e.xkey.state & LockMask)
                     | (!!(e.xkey.state & num_mask) << 1) | (!!(e.xkey.state & scroll_mask) << 2);
                 unsigned scan_and_locks = (e.xkey.keycode - 8) | (locks << 16);

@@ -64,7 +64,7 @@ subprocess.run([sys.executable,HERE/"xfwm/build.py",prefix,BIN/"aarch64-linux-an
 programs=["bin/xfwm4","bin/xfce4-panel","bin/dbus-daemon","lib/xfce4/xfconf/xfconfd",
           "libexec/gio-launch-desktop","lib/xfce4/panel/wrapper-2.0"]
 system=set("libandroid.so libc.so libdl.so liblog.so libm.so libz.so libEGL.so libGLESv1_CM.so libGLESv2.so libGLESv3.so libjnigraphics.so libOpenSLES.so libvulkan.so libmediandk.so libnativewindow.so libaaudio.so".split())
-pending=programs+["lib/libX11-xcb.so","lib/libxcb-dri3.so","lib/libwnck-3.so","lib/libxfconf-0.so"]
+pending=programs+["lib/libX11-xcb.so","lib/libxkbcommon.so","lib/libxcb-dri3.so","lib/libwnck-3.so","lib/libxfconf-0.so"]
 links={}
 blobs={}
 while pending:
@@ -84,7 +84,7 @@ while pending:
     needed=re.findall(r'Shared library: \[(.*?)\]',subprocess.check_output([BIN/"llvm-readelf","-d",src],text=True))
     pending.extend("lib/"+n for n in needed if n not in system)
 client=native/"libxdclient.so"
-subprocess.run([BIN/"aarch64-linux-android30-clang","-O2","-I"+str(prefix/"include"),assets/"client.c","-L"+str(prefix/"lib"),"-Wl,--allow-shlib-undefined","-lX11","-lX11-xcb","-lxcb","-lxcb-dri3","-lXcursor","-lXi","-o",client],check=True)
+subprocess.run([BIN/"aarch64-linux-android30-clang","-O2","-I"+str(prefix/"include"),assets/"client.c","-L"+str(prefix/"lib"),"-Wl,--allow-shlib-undefined","-lX11","-lX11-xcb","-lxcb","-lxcb-dri3","-lXcursor","-lXi","-lxkbcommon","-o",client],check=True)
 links["bin/xdesx-window"]=client.name
 # Compile the internal panel module against the same pinned Bionic ABI as its host.
 includes = ["include", "include/gtk-3.0", "include/glib-2.0", "lib/glib-2.0/include",
