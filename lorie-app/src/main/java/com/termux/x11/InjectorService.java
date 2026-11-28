@@ -967,6 +967,13 @@ public class InjectorService extends IInjector.Stub {
                     target.windowKey(x,op==4,y);
                     return;
                 }
+                if(op==12 || op==13) {
+                    float delta=Float.intBitsToFloat(y);
+                    if(!Float.isFinite(delta) || delta==0 || w<=0 || h<=0)return;
+                    target.moveTo((float)(short)(x>>>16)/Math.max(1,w-1),(float)(short)x/Math.max(1,h-1));
+                    target.scroll(op==13?-delta:0,op==12?delta:0);
+                    return;
+                }
                 target.moveTo((float)x/Math.max(1,w-1),(float)y/Math.max(1,h-1));
                 if (op==6) return;
                 int b=op & 15;
@@ -1065,10 +1072,36 @@ public class InjectorService extends IInjector.Stub {
                 });
                 return;
             }
+            if(desktopPad==null && !linearFullscreenPad) restoreDesktopPad();
             if(desktopPad!=null) try {desktopPad.input(op,x,y);}
             catch(java.io.IOException e){Log.w(TAG,"desktop touchpad report",e);}
         }
     }
+    // A UHID mouse still attached as the only Android pointer can leave a second arrow
+    // over a third-party fullscreen activity. Suspend only our own device for this route.
+    private boolean linearFullscreenPad;
+    @Override public boolean xdesxLinearFullscreenPad(int display,boolean enable) {
+        synchronized(appDisplays) {
+            if(display<0 || display!=xdesxNativeDisplay || fullscreenPassthrough) return false;
+            if(enable && !linearFullscreenPad && desktopPad!=null) {
+                try {desktopPad.close();} catch(java.io.IOException e){Log.w(TAG,"close phone mouse",e);}
+                desktopPad=null;
+            } else if(!enable && linearFullscreenPad) restoreDesktopPad();
+            linearFullscreenPad=enable;
+            if(!enable && padPointerVisible && !securePointer) {
+                padPointerVisible=false;
+                post(()->{if(!padPointerVisible && !securePointer && xdesxNativeDisplay==display) pointer.show(false);});
+            }
+            return enable;
+        }
+    }
+    private void restoreDesktopPad() {
+        if(desktopDevices!=null && desktopPad==null) {
+            try {desktopPad=new DesktopMouse();}
+            catch(java.io.IOException e){Log.w(TAG,"restore phone mouse",e);}
+        }
+    }
+
     private void closeDesktopRoute() {
         if(desktopPad!=null) try {desktopPad.close();} catch(java.io.IOException ignored) {}
         desktopPad=null;
@@ -1203,6 +1236,8 @@ public class InjectorService extends IInjector.Stub {
         if (phoneImeDisplay == external) phoneImeDisplay = -1;
         imes.place(external, false);
         padPointerVisible = false;
+        if(linearFullscreenPad) restoreDesktopPad();
+        linearFullscreenPad=false;
         xdesxNativeDisplay = -1;
         xdesxFullscreenWindow = -1;
         fullscreenGamePackage = null;
@@ -1237,7 +1272,7 @@ public class InjectorService extends IInjector.Stub {
         if (display<0) return;
         post(() -> {
             if (xdesxNativeDisplay!=display || fullscreenPassthrough) return;
-            if (fullscreenDevices != null && op == 1 && !padPointerVisible) {
+            if ((fullscreenDevices != null || linearFullscreenPad) && op >= 1 && op <= 3 && !padPointerVisible) {
                 padPointerVisible = true;
                 pointer.show(true);
             }

@@ -48,6 +48,12 @@ final class DesktopInput implements InputSink {
         if (v != null) v.sendMouseEvent(dx, dy, InputStub.BUTTON_UNDEFINED, false, true);
     }
 
+    void moveCalibrated(float x, float y) {
+        LorieView v=view();
+        setCursorHidden(v,false);
+        if(v!=null) v.sendMouseEvent(x,y,-1,false,true);
+    }
+
     @Override public void moveToFraction(float x, float y) {
         LorieView v = view();
         if (v == null) return;

@@ -18,7 +18,7 @@
 
 typedef struct {
     GtkWidget *tasks, *task_scroll, *separator, *status, *logo, *icons, *settings, *stack;
-    int mouse,pad,limit,reverse,remember,opened,battery,charging;
+    int mouse,pad,padprofile,limit,reverse,remember,opened,battery,charging;
     char network[64],profile[64],options[96];
     GtkWidget *mac_manager;
     WnckScreen *screen;
@@ -241,7 +241,7 @@ static void refresh(Panel *p) {
         p->render=render;
         int seq=0;
         int lang=2, dark=0;
-        sscanf(fields[3],"%d %d %d %d %d %d %d %d %d %d %d",&p->mouse,&p->pad,&p->limit,&p->reverse,&p->remember,&p->opened,&seq,&p->language,&lang,&p->appearance,&dark);
+        sscanf(fields[3],"%d %d %d %d %d %d %d %d %d %d %d %d",&p->mouse,&p->pad,&p->limit,&p->reverse,&p->remember,&p->opened,&seq,&p->language,&lang,&p->appearance,&dark,&p->padprofile);
         gboolean language_changed=lang!=ui_language;
         gboolean palette_changed=dark!=p->dark;
         ui_language=lang; p->dark=dark;

@@ -84,7 +84,7 @@ while pending:
     needed=re.findall(r'Shared library: \[(.*?)\]',subprocess.check_output([BIN/"llvm-readelf","-d",src],text=True))
     pending.extend("lib/"+n for n in needed if n not in system)
 client=native/"libxdclient.so"
-subprocess.run([BIN/"aarch64-linux-android30-clang","-O2","-I"+str(prefix/"include"),assets/"client.c","-L"+str(prefix/"lib"),"-Wl,--allow-shlib-undefined","-lX11","-lX11-xcb","-lxcb","-lxcb-dri3","-lXcursor","-o",client],check=True)
+subprocess.run([BIN/"aarch64-linux-android30-clang","-O2","-I"+str(prefix/"include"),assets/"client.c","-L"+str(prefix/"lib"),"-Wl,--allow-shlib-undefined","-lX11","-lX11-xcb","-lxcb","-lxcb-dri3","-lXcursor","-lXi","-o",client],check=True)
 links["bin/xdesx-window"]=client.name
 # Compile the internal panel module against the same pinned Bionic ABI as its host.
 includes = ["include", "include/gtk-3.0", "include/glib-2.0", "lib/glib-2.0/include",

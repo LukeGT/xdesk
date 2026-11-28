@@ -28,6 +28,7 @@ final class TouchpadView extends View {
     private final java.util.function.BooleanSupplier systemPointerRoute;
     private final Touches touches = new Touches();
     private boolean used, desktopStyled, desktopDark;
+    private long lastSampleAt = Long.MIN_VALUE;
 
     TouchpadView(Context c, final GestureOutput output) {
         this(c, output, null);
@@ -54,6 +55,13 @@ final class TouchpadView extends View {
         hint.setTextSize(15 * density);
         hint.setTextAlign(Paint.Align.CENTER);
         hints = new String[]{c.getString(R.string.xd_pad_hint_move), c.getString(R.string.xd_pad_hint_drag), c.getString(R.string.xd_pad_hint_two)};
+    }
+
+    void setMacTracking(boolean enabled) {
+        if (tuning.macTracking == enabled) return;
+        pad.cancel();
+        tuning.macTracking = enabled;
+        lastSampleAt = Long.MIN_VALUE;
     }
 
     void desktopAppearance(boolean dark) {
@@ -102,7 +110,21 @@ final class TouchpadView extends View {
             invalidate();
         }
         tuning.systemPointerAcceleration = systemPointerRoute != null && systemPointerRoute.getAsBoolean();
+        // UHID stamps reports at delivery. Replaying merged pointer samples there as a burst
+        // would change Android's measured velocity; two-finger scroll still uses the actual history.
+        if (tuning.macTracking && (!tuning.systemPointerAcceleration || e.getPointerCount() == 2)
+                && e.getActionMasked() == MotionEvent.ACTION_MOVE) {
+            for (int i = 0; i < e.getHistorySize(); i++) {
+                long time = e.getHistoricalEventTime(i);
+                if (time > lastSampleAt && time < e.getEventTime()) {
+                    pad.onTouch(MotionTouches.fill(touches, e, i));
+                    lastSampleAt = time;
+                }
+            }
+            if (e.getEventTime() <= lastSampleAt) return true;
+        }
         pad.onTouch(MotionTouches.fill(touches, e));
+        lastSampleAt = e.getEventTime();
         return true;
     }
 

@@ -149,7 +149,7 @@ public final class Touchpad {
                 decided(multi.up(t.id[t.index], t.x[t.index] / d, t.y[t.index] / d, t.time));
                 fingers = t.count - 1;
                 if (state == SWITCHING) endSwitch();
-                if (state == SCROLL && fingers < 2) endScroll(true);
+                if (state == SCROLL && fingers < 2) endScroll(t);
                 if (state == PINCH && fingers < 2) state = DONE;
                 rebase = true;
                 break;
@@ -315,6 +315,12 @@ public final class Touchpad {
             if (rest.add(dxDp * tuning.pointerSpeed, dyDp * tuning.pointerSpeed)) out.move(rest.dx, rest.dy);
             return;
         }
+        if (tuning.macTracking) {
+            float x = dxDp * tuning.physicalX, y = dyDp * tuning.physicalY;
+            float gain = tuning.pointerSpeed * MacTracking.gain(Math.hypot(x, y) / interval);
+            if (rest.add(x * gain, y * gain)) out.move(rest.dx, rest.dy);
+            return;
+        }
         if (tuning.desktopPad) {
             // Gain in output counts per dp. Slow corrections stay precise on high-density phones.
             float speed = (float) Math.hypot(dxDp, dyDp) / interval;
@@ -462,18 +468,18 @@ public final class Touchpad {
         out.scroll(phase, dx, dy);
     }
 
-    private void endScroll(boolean withMomentum) {
+    private void endScroll(Touches release) {
         emitScroll(Input.END, 0, 0);
         state = DONE;
-        if (!withMomentum) return;
-        velocity.compute();
+        if (tuning.macTracking) velocity.atRelease(release.time, release.centroidX(), release.centroidY());
+        else velocity.compute();
         float d = tuning.density;
         // The coast keeps to the axis the scroll was held to
-        if (!momentum.start(axisLock.freeX() ? velocity.x() : 0, axisLock.freeY() ? velocity.y() : 0, d)) return;
+        if (!momentum.start(axisLock.freeX() ? velocity.x() : 0, axisLock.freeY() ? velocity.y() : 0, d, tuning.macTracking)) return;
         coasting = true;
         coastAt = scheduler.now();
         emitScroll(Input.MOMENTUM_BEGIN, 0, 0);
-        coastScroll(Input.MOMENTUM, momentum.firstX(), momentum.firstY());
+        if (!tuning.macTracking) coastScroll(Input.MOMENTUM, momentum.firstX(), momentum.firstY());
         scheduler.post(coast, MOMENTUM_FRAME_MS);
     }
 
@@ -573,7 +579,7 @@ public final class Touchpad {
                 endSwitch();
                 break;
             case SCROLL:
-                endScroll(true);
+                endScroll(t);
                 break;
             default:
                 tap(t);

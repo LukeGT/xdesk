@@ -46,6 +46,8 @@ public final class ScreenShareActivity extends Activity implements SurfaceHolder
     public static boolean windowPointer(int display, int op, int x, int y) {
         ScreenShareActivity a = onDisplay(display);
         if (a == null || !a.acceptsInput(display)) return false;
+        boolean smoothScroll=op==12 || op==13;
+        int px=smoothScroll?(short)(x>>>16):x, py=smoothScroll?(short)x:y;
         a.ui.post(() -> {
             if (!a.acceptsInput(display) || a.view.getWidth() < 1 || a.view.getHeight() < 1) return;
             if (a.phonePointer) {
@@ -53,11 +55,17 @@ public final class ScreenShareActivity extends Activity implements SurfaceHolder
                 if (a.arrow != null) a.arrow.setVisibility(View.GONE);
             }
             a.view.getLocationOnScreen(a.pictureOrigin);
-            float fx = (float)(x - a.pictureOrigin[0]) / a.view.getWidth();
-            float fy = (float)(y - a.pictureOrigin[1]) / a.view.getHeight();
+            float fx = (float)(px - a.pictureOrigin[0]) / Math.max(1,a.view.getWidth()-1);
+            float fy = (float)(py - a.pictureOrigin[1]) / Math.max(1,a.view.getHeight()-1);
             int b = op & 15;
             boolean inside = fx >= 0 && fx <= 1 && fy >= 0 && fy <= 1;
-            if (!inside && op < 32 && a.windowButtons == 0) return;
+            if (!inside && (smoothScroll || (op < 32 && a.windowButtons == 0))) return;
+            if (smoothScroll) {
+                float delta=Float.intBitsToFloat(y);
+                if (!Float.isFinite(delta)) return;
+                a.desktopInput.scrollAt(fx,fy,op==13?delta:0,op==12?delta:0);
+                return;
+            }
             a.desktopInput.moveToFraction(fx, fy);
             if (op == 6) return;
             boolean down = op < 32;
@@ -145,12 +153,18 @@ public final class ScreenShareActivity extends Activity implements SurfaceHolder
     private boolean phonePointer;
     private final float[] padPosition = new float[2];
 
+    public static boolean fullscreenPadReady(int display) {
+        ScreenShareActivity a = onDisplay(display);
+        return a != null && a.acceptsInput(display) && a.view != null &&
+                a.view.getWidth() > 0 && a.view.getHeight() > 0;
+    }
+
     /** The phone controller and the viewer share the main thread and the authenticated input session. */
     public static boolean fullscreenPad(int display, int op, float x, float y, PadControls controls) {
         ScreenShareActivity a = onDisplay(display);
-        if (a == null || !a.acceptsInput(display) || a.view.getWidth() < 1) return false;
+        if (!fullscreenPadReady(display)) return false;
         a.phonePointer = true;
-        if (op == 1) a.desktopInput.move(Math.round(x), Math.round(y));
+        if (op == 1) a.desktopInput.moveOnPicture(x,y,a.view.getWidth(),a.view.getHeight());
         if (!a.desktopInput.pointerPlace(a.padPosition)) return false;
         a.view.getLocationOnScreen(a.pictureOrigin);
         int px = a.pictureOrigin[0] + Math.round(a.padPosition[0] * (a.view.getWidth() - 1));
@@ -173,7 +187,7 @@ public final class ScreenShareActivity extends Activity implements SurfaceHolder
             if (arrow != null) arrow.setVisibility(View.GONE);
         }
         view.getLocationOnScreen(pictureOrigin);
-        float x=(e.getRawX()-pictureOrigin[0])/view.getWidth(), y=(e.getRawY()-pictureOrigin[1])/view.getHeight();
+        float x=(e.getRawX()-pictureOrigin[0])/Math.max(1,view.getWidth()-1), y=(e.getRawY()-pictureOrigin[1])/Math.max(1,view.getHeight()-1);
         int action=e.getActionMasked();
         boolean inside=x>=0 && x<=1 && y>=0 && y<=1;
         int device = e.getDeviceId();

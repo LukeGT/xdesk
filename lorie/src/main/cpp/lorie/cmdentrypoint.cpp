@@ -428,8 +428,10 @@ void handleLorieEvents(int fd, __unused int ready, __unused void *ignored) {
                 int flags;
                 lorieSetCursorVisible(TRUE);
                 switch(e.mouse.detail) {
+                    case 255: // Calibrated phone pad delta (Java detail -1): skip the X pointer curve.
                     case 0: // BUTTON_UNDEFINED
                         flags = (e.mouse.relative) ? POINTER_RELATIVE | POINTER_ACCELERATE : POINTER_ABSOLUTE | POINTER_SCREEN | POINTER_NORAW;
+                        if (e.mouse.detail == 255) flags = POINTER_RELATIVE;
                         if (!e.mouse.relative) {
                             e.mouse.x = max(0, min(e.mouse.x, pScreenPtr->width));
                             e.mouse.y = max(0, min(e.mouse.y, pScreenPtr->height));

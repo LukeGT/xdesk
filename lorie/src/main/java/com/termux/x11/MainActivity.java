@@ -416,10 +416,10 @@ public class MainActivity extends AppCompatActivity {
             if (e.getAction() == MotionEvent.ACTION_DOWN)
                 lorieParent.requestUnbufferedDispatch(e);
 
-            return mInputHandler.handleTouchEvent(lorieParent, lorieView, e);
+            return handleDesktopPointer(lorieParent, lorieView, e);
         });
-        lorieParent.setOnHoverListener((v, e) -> mInputHandler.handleTouchEvent(lorieParent, lorieView, e));
-        lorieParent.setOnGenericMotionListener((v, e) -> mInputHandler.handleTouchEvent(lorieParent, lorieView, e));
+        lorieParent.setOnHoverListener((v, e) -> handleDesktopPointer(lorieParent, lorieView, e));
+        lorieParent.setOnGenericMotionListener((v, e) -> handleDesktopPointer(lorieParent, lorieView, e));
         if (SDK_INT >= VERSION_CODES.O) {
             lorieView.setOnCapturedPointerListener((v, e) -> mInputHandler.handleTouchEvent(lorieView, lorieView, e));
             lorieParent.setOnCapturedPointerListener((v, e) -> mInputHandler.handleTouchEvent(lorieView, lorieView, e));
@@ -1557,19 +1557,38 @@ public class MainActivity extends AppCompatActivity {
      * window cannot hold the mouse any more. This window then captures it, whatever the preference says.
      */
     private static boolean desktopNative;
+    private static boolean phonePointer;
     private static PointerIcon desktopShape;
+
+    public static void xdesxPhonePointer() {
+        if (!desktopNative || phonePointer) return;
+        phonePointer=true;
+        MainActivity a=getInstance("");
+        if(a!=null && a.getLorieView()!=null) a.applyPointerMode();
+    }
+
+    private boolean handleDesktopPointer(View parent,LorieView view,MotionEvent event) {
+        if(phonePointer && desktopNative && event.isFromSource(InputDevice.SOURCE_MOUSE) &&
+                event.getActionMasked()!=MotionEvent.ACTION_HOVER_EXIT) {
+            phonePointer=false;
+            applyPointerMode();
+        }
+        return mInputHandler.handleTouchEvent(parent,view,event);
+    }
+
     public static void xdesxShape(PointerIcon icon) {
         desktopShape=icon;
         MainActivity a=getInstance("");
-        if(desktopNative && a!=null && a.getLorieView()!=null) a.getLorieView().setPointerIcon(icon);
+        if(desktopNative && !phonePointer && a!=null && a.getLorieView()!=null) a.getLorieView().setPointerIcon(icon);
     }
     public static void xdesxHardwareCursor(boolean enabled) {
         desktopNative=enabled;
+        phonePointer=false;
         MainActivity a=getInstance("");
         if(a!=null && a.getLorieView()!=null) a.applyPointerMode();
     }
     private void applyPointerMode() {
-        boolean nativePointer=desktopNative && getIntent().getBooleanExtra("xdesx_quiet",false);
+        boolean nativePointer=desktopNative && !phonePointer && getIntent().getBooleanExtra("xdesx_quiet",false);
         getLorieView().setCursorHidden(nativePointer);
         getLorieView().setPointerIcon(nativePointer?desktopShape:PointerIcon.getSystemIcon(this,PointerIcon.TYPE_NULL));
     }

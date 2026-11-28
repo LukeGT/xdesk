@@ -212,6 +212,81 @@ public final class XdesxActivity extends Activity implements DisplayManager.Disp
     private int phoneInputDisplay(XdesxWindow target) {
         return target==fullWindow ? external : target==null ? -1 : target.displayId();
     }
+    private boolean macPad() {return panel!=null && panel.macTracking;}
+    private final Set<Integer> physicalPointers=new HashSet<>();
+    private boolean linearFullscreenPad;
+    private int linearDisplay=-1;
+    private boolean linearRequest;
+    private int padButtons;
+
+    private void refreshPhysicalPointer(int id) {
+        InputDevice d=InputDevice.getDevice(id);
+        boolean real=d!=null && !d.isVirtual() && d.isExternal() && !"xdesx Touchpad".equals(d.getName()) &&
+                (d.supportsSource(InputDevice.SOURCE_MOUSE) || d.supportsSource(InputDevice.SOURCE_TOUCHPAD) ||
+                 d.supportsSource(InputDevice.SOURCE_MOUSE_RELATIVE));
+        if(real ? physicalPointers.add(id) : physicalPointers.remove(id)) updateFullscreenPad();
+    }
+
+    private boolean macStreamPad() {
+        return fullWindow!=null && fullWindow.mac() &&
+                com.termux.x11.screenshare.ScreenShareActivity.fullscreenPadReady(external);
+    }
+
+    private void updateFullscreenPad() {
+        int target=injector!=null && !switching && !gamePassthrough && fullWindow!=null?external:-1;
+        boolean wanted=target>=0 && !macStreamPad() && macPad() && physicalPointers.isEmpty();
+        if(target==linearDisplay && (wanted==linearRequest || padButtons!=0))return;
+        linearDisplay=target;
+        linearRequest=wanted;
+        linearFullscreenPad=false;
+        if(target>=0) {
+            try {linearFullscreenPad=injector.xdesxLinearFullscreenPad(target,wanted);}
+            catch(RemoteException e){Log.w("XDesX","fullscreen phone pointer",e);}
+        }
+    }
+
+    private boolean padUsesSystemCurve() {
+        updateFullscreenPad();
+        if(!macPad())return !phoneMode && desktopNative && injector!=null && fullWindow==null;
+        return fullWindow!=null && !macStreamPad() && desktopNative && !linearFullscreenPad;
+    }
+
+    private float padScale(boolean inX) {
+        float scale=panel.scale/100f;
+        // The X framebuffer may be rendered below HDMI resolution.
+        return inX ? scale*panel.render/100f : scale;
+    }
+
+    private void gestureMove(int x,int y) {
+        float speed=panel==null?1f:panel.padSpeed/100f;
+        float dx=x*speed,dy=y*speed;
+        if(!macPad()) {movePointer(dx,dy);return;}
+        if(switching || gamePassthrough)return;
+        if(fullWindow==null) {
+            if(!phoneMode && !casting()) MainActivity.xdesxPhonePointer();
+            input.moveCalibrated(dx*padScale(true),dy*padScale(true));
+            return;
+        }
+        if(!padUsesSystemCurve()){dx*=padScale(false);dy*=padScale(false);}
+        gestureInput(1,dx,dy);
+    }
+
+    private boolean gestureInput(int op,float x,float y) {
+        if(!macPad())return padInput(op,x,y);
+        if(switching || gamePassthrough)return true;
+        updateFullscreenPad();
+        if(fullWindow==null) {
+            if(!phoneMode && !casting()) MainActivity.xdesxPhonePointer();
+            return false;
+        }
+        if(linearFullscreenPad) {
+            try {if(injector!=null)injector.xdesxNativeInput(op,x,y);}
+            catch(RemoteException e){Log.w("XDesX","fullscreen pad input",e);}
+            return true;
+        }
+        return padInput(op,x,y);
+    }
+
     private boolean padInput(int op, float x, float y) {
         if (!switching && fullWindow != null && fullWindow.mac() &&
                 com.termux.x11.screenshare.ScreenShareActivity.fullscreenPad(external,op,x,y,
@@ -243,12 +318,14 @@ public final class XdesxActivity extends Activity implements DisplayManager.Disp
                 d.getKeyboardType()==InputDevice.KEYBOARD_TYPE_ALPHABETIC;
     }
     @Override public void onInputDeviceAdded(int id) {
+        refreshPhysicalPointer(id);
         if (externalKeyboard(id) && keyboards.add(id) && injector!=null) {
             try { injector.xdesxRestorePhoneIme(); injector.refreshWindowKeyboard(); }
             catch (RemoteException e) { Log.w("XDesX","restore external IME",e); }
         }
     }
     @Override public void onInputDeviceRemoved(int id) {
+        refreshPhysicalPointer(id);
         if (keyboards.remove(id) && injector!=null) {
             try { injector.refreshWindowKeyboard(); } catch(RemoteException e) { Log.w("XDesX","keyboard removal",e); }
         }
@@ -419,6 +496,7 @@ public final class XdesxActivity extends Activity implements DisplayManager.Disp
     private float previousBrightness;
 
     private void refreshPhoneControls() {
+        updateFullscreenPad();
         if (controls != null) controls.update(panel, fullWindow != null || xFullscreen, fullWindow != null,
                 fullWindow != null && !fullWindow.mac(), gamePassthrough, idleMinutes);
         if (pad != null && panel != null) pad.desktopAppearance(panel.isDark());
@@ -505,13 +583,18 @@ public final class XdesxActivity extends Activity implements DisplayManager.Disp
                 else padCycle.step(-arg); // Match the viewport: swipe left to select the next X window.
             }
             public void move(int x,int y) {
-                int speed=panel==null?100:panel.padSpeed;
-                float dx=x*speed/100f, dy=y*speed/100f;
-                if (!padInput(1,dx,dy)) moveXPointer(dx,dy);
+                gestureMove(x,y);
             }
-            public void button(int b,boolean down) { if (!padInput(2,b,down?1:0)) input.button(b,down); }
-            public void scroll(int phase,float x,float y) { float sign=panel!=null && panel.reverse?-1:1; if (!padInput(3,x*sign,y*sign)) input.scrollFine(y*sign,x*sign,phase); }
-        }, () -> !phoneMode && desktopNative && injector != null && fullWindow == null);
+            public void button(int b,boolean down) {
+                if (!gestureInput(2,b,down?1:0)) input.button(b,down);
+                if(down)padButtons|=1<<b;else padButtons&=~(1<<b);
+                if(padButtons==0)updateFullscreenPad();
+            }
+            public void scroll(int phase,float x,float y) { float sign=panel!=null && panel.reverse?-1:1; if (!gestureInput(3,x*sign,y*sign)) {
+                    float factor=macPad()?2:1;
+                    input.scrollFine(y*sign*factor,x*sign*factor,phase);
+                } }
+        }, this::padUsesSystemCurve);
         column.addView(pad,new android.widget.LinearLayout.LayoutParams(-1,0,1));
         mouse=new KeyInputView(this,new KeyInputView.Sink() {
             public void text(String s) { phoneText(s); }
@@ -538,6 +621,7 @@ public final class XdesxActivity extends Activity implements DisplayManager.Disp
         layout.addView(mouse,new android.widget.FrameLayout.LayoutParams(1,1));
         idleMinutes=getSharedPreferences("xdesx-phone",MODE_PRIVATE).getInt("idle-minutes",5);
         panel=new XdesxPanelState(this, () -> { if (linux != null) linux.regionSourceChanged(); });
+        pad.setMacTracking(panel.macTracking);
         functionKeys=new PhoneFunctionKeys(layout,pad,phoneViewport,this::functionKey,this::phoneText,getString(com.termux.x11.app.R.string.xu_move_keys));
         controls=new XdesxPhoneControls(this,column,functionKeys,new XdesxPhoneControls.Actions() {
             public boolean canStartPhoneDesktop(){return external<0 && !phoneMode && displays!=null && output()==null;}
@@ -593,7 +677,10 @@ public final class XdesxActivity extends Activity implements DisplayManager.Disp
         displays.registerDisplayListener(this,null);
         devices=getSystemService(InputManager.class);
         devices.registerInputDeviceListener(this,settingsHandler);
-        for (int id:devices.getInputDeviceIds()) if (externalKeyboard(id)) keyboards.add(id);
+        for (int id:devices.getInputDeviceIds()) {
+            refreshPhysicalPointer(id);
+            if(externalKeyboard(id)) keyboards.add(id);
+        }
         AppSession session=AppSession.get(this);
         session.addSourceObserver(activationChanged);
         session.activateIfPaired();
@@ -995,6 +1082,8 @@ public final class XdesxActivity extends Activity implements DisplayManager.Disp
             case "appearance":
                 setAppearance(value); return;
             case "mouse": panel.mouseSpeed=value; panel.saveOptions(); return;
+            case "padprofile":
+                pad.setMacTracking(value==1); panel.macTracking=value==1; updateFullscreenPad(); panel.saveOptions(); return;
             case "pad": panel.padSpeed=value; panel.saveOptions(); return;
             case "limit": panel.limit=value; panel.saveOptions(); return;
             case "reverse": panel.reverse=value==1; panel.saveOptions(); return;

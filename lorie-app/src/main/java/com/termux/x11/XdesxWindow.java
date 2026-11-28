@@ -171,6 +171,9 @@ final class XdesxWindow {
                             int source=op==4 ? DesktopInput.keyboardForScan(scan) : -1;
                             injector.xdesxWindowInput(display,reader.getWidth(),reader.getHeight(),op,x,source);
                         }
+                    } else if (op==12 || op==13) {
+                        if (!mac() || !ScreenShareActivity.windowPointer(display,op,x,y))
+                            injector.xdesxWindowInput(display,reader.getWidth(),reader.getHeight(),op,x,y);
                     } else if (op==6 || (op>=17 && op<=23) || (op>=33 && op<=39)) {
                         // An already-active X window may have lost Android editor focus to the
                         // phone keyboard or panel. Reassert it on a real click, never on hover.

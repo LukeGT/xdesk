@@ -25,6 +25,8 @@ static int event(int fd, unsigned kind, unsigned x, unsigned y) {
     uint32_t msg[] = {htonl(kind), htonl(x), htonl(y)};
     return send(fd, msg, sizeof(msg), MSG_NOSIGNAL) == sizeof(msg);
 }
+#include "window-wheel.h"
+
 static void window_icon(Display *d, Window w, const char *title_file) {
     char filename[PATH_MAX], raw[PATH_MAX];
     if (snprintf(filename,sizeof(filename),"%s.icon",title_file)>=(int)sizeof(filename)) return;
@@ -262,6 +264,8 @@ int main(int argc, char **argv) {
     int minimized=0;
     struct picture_cursor cursor={0};
     XSelectInput(d, win, EnterWindowMask | FocusChangeMask | PropertyChangeMask | StructureNotifyMask | PointerMotionMask | ButtonPressMask | ButtonReleaseMask | KeyPressMask | KeyReleaseMask);
+    struct window_wheel wheel={0};
+    int smooth=select_window_wheel(d,win,&wheel);
     uint32_t initial_aspect[2];
     if(recv(ctrl,initial_aspect,sizeof(initial_aspect),MSG_WAITALL)!=sizeof(initial_aspect))return 1;
     int aw=fixed1080?16:(int)ntohl(initial_aspect[0]);
@@ -290,6 +294,14 @@ int main(int argc, char **argv) {
         while (XPending(d)) {
             XEvent e;
             XNextEvent(d, &e);
+            if (smooth && e.type==GenericEvent && e.xcookie.extension==wheel.opcode && XGetEventData(d,&e.xcookie)) {
+                XIDeviceEvent *input=e.xcookie.data;
+                if (input->evtype==XI_Motion) cursor_at(d,win,&cursor,(int)input->event_x,(int)input->event_y);
+                int ok=window_wheel_event(ctrl,&wheel,input);
+                XFreeEventData(d,&e.xcookie);
+                if (!ok) return 1;
+                continue;
+            }
             // Temporary keyboard grabs (menus, Alt+Tab) do not change the active editor.
             if (e.xany.window==win && ((e.type==FocusOut && e.xfocus.mode==NotifyGrab) ||
                     (e.type==FocusIn && e.xfocus.mode==NotifyUngrab)) &&
@@ -329,7 +341,10 @@ int main(int argc, char **argv) {
                 w = e.xconfigure.width; h = e.xconfigure.height;
                 if (!event(ctrl, 1, w, h)) return 1;
             }
-            if (e.type==EnterNotify)cursor_at(d,win,&cursor,e.xcrossing.x,e.xcrossing.y);
+            if (e.type==EnterNotify) {
+                cursor_at(d,win,&cursor,e.xcrossing.x,e.xcrossing.y);
+                if (smooth) wheel_baseline(d,&wheel);
+            }
             if (e.type==MotionNotify)cursor_at(d,win,&cursor,e.xmotion.x,e.xmotion.y);
             if (e.type == MotionNotify && !event(ctrl,6,e.xmotion.x,e.xmotion.y)) return 1;
             if (e.type == ButtonPress || e.type == ButtonRelease) {

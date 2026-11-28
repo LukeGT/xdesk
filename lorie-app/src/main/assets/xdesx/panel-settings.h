@@ -293,6 +293,8 @@ static void settings_contents(Panel *p) {
     GtkWidget *b=gtk_button_new_with_label(T("将窗口移回屏幕内"));g_signal_connect(b,"clicked",G_CALLBACK(bring_back),p);gtk_widget_set_halign(b,GTK_ALIGN_START);gtk_box_pack_start(GTK_BOX(view),b,FALSE,FALSE,0);
     view=page(p,"input",T("输入与触摸板"));
     setting_row(view,T("鼠标速度"),"mouse",speed,sp,3,&p->mouse);
+    const char *tracking[]={"MacBook",T("经典")};
+    setting_row(view,T("触摸板手感"),"padprofile",yesno,tracking,2,&p->padprofile);
     setting_row(view,T("触摸板速度"),"pad",speed,sp,3,&p->pad);
     setting_row(view,T("反向滚动"),"reverse",yesno,yn,2,&p->reverse);
     const char *notice_names[]={T("仅显示应用名"),T("显示通知摘要")},*notice_actions[]={"notify-names","notify-summary"};
