@@ -157,7 +157,7 @@ final class EvdevReader extends Thread {
             if (fd < 0) continue; // creation can precede ueventd setting the node permissions
             // The phone's own touch screen, buttons and sensors have no capability that matches and stay untouched
             int capabilities = Evdev.capabilities(fd);
-            if (capabilities == 0 || UhidKeyboard.NAME.equals(Evdev.name(fd))) {
+            if (capabilities == 0 || UhidKeyboard.owned(Evdev.name(fd))) {
                 Evdev.close(fd);
                 continue;
             }

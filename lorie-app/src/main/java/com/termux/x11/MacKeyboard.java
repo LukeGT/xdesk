@@ -38,7 +38,7 @@ final class MacKeyboard extends Thread {
             if (fd < 0) continue;
             String name = Evdev.name(fd);
             // Never take a mouse or a touchscreen away from its existing pointer path.
-            if (Evdev.capabilities(fd) == Evdev.CAP_KEYBOARD && !UhidKeyboard.NAME.equals(name)
+            if (Evdev.capabilities(fd) == Evdev.CAP_KEYBOARD && !UhidKeyboard.owned(name)
                     && Evdev.grabIdleKeyboard(fd)) {
                 devices.put(node, fd);
                 names.put(fd, name);

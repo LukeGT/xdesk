@@ -24,7 +24,7 @@ final class ImePlacement {
     static boolean hasPhysicalKeyboard() {
         for (int id : InputDevice.getDeviceIds()) {
             InputDevice d = InputDevice.getDevice(id);
-            if (d != null && d.isExternal() && !d.isVirtual() && !UhidKeyboard.NAME.equals(d.getName())
+            if (d != null && d.isExternal() && !d.isVirtual() && !UhidKeyboard.owned(d.getName())
                     && d.getKeyboardType() == InputDevice.KEYBOARD_TYPE_ALPHABETIC) return true;
         }
         return false;

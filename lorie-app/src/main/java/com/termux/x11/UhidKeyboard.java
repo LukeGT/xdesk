@@ -40,6 +40,79 @@ final class UhidKeyboard {
 
     private final FileOutputStream out;
     private final String layout;
+    static final String WINDOW_NAME = "xdesx Window Keyboard";
+    private String routedPort;
+    private Object inputService;
+
+    static boolean owned(String name) {
+        return NAME.equals(name) || WINDOW_NAME.equals(name);
+    }
+
+    static UhidKeyboard window(InputDevice source, int display) {
+        UhidKeyboard result = null;
+        String port = "xdesx/window/" + android.os.Process.myPid() + "/" + display + "/" + source.getId();
+        Object service = null;
+        boolean associated = false;
+        try {
+            android.view.Display target = AppDisplay.shellContext()
+                .getSystemService(android.hardware.display.DisplayManager.class).getDisplay(display);
+            if (target == null) return null;
+            String uuid = (String) android.view.Display.class.getMethod("getUniqueId").invoke(target);
+            android.os.IBinder binder = (android.os.IBinder)Class.forName("android.os.ServiceManager")
+                .getMethod("getService",String.class).invoke(null,"input");
+            service = Class.forName("android.hardware.input.IInputManager$Stub")
+                .getMethod("asInterface",android.os.IBinder.class).invoke(null,binder);
+            inputApi().getMethod("addUniqueIdAssociationByPort",String.class,String.class).invoke(service,port,uuid);
+            associated = true;
+            // Keep the same vendor/product for Android's per-keyboard layout selection.
+            // Supply a country hint for German PC keyboards without a saved preference.
+            boolean german = source.getKeyCharacterMap().get(KeyEvent.KEYCODE_Q,KeyEvent.META_ALT_ON | KeyEvent.META_ALT_RIGHT_ON)=='@'
+                && source.getKeyCharacterMap().get(KeyEvent.KEYCODE_2,KeyEvent.META_SHIFT_ON | KeyEvent.META_SHIFT_LEFT_ON)=='"';
+            result = create(german ? "de" : "us", WINDOW_NAME, port, source);
+            if (result == null) return null;
+            long end = android.os.SystemClock.uptimeMillis()+1500;
+            do {
+                for (int id : InputDevice.getDeviceIds()) {
+                    InputDevice d=InputDevice.getDevice(id);
+                    if (d != null && WINDOW_NAME.equals(d.getName()) &&
+                        (int)InputDevice.class.getMethod("getAssociatedDisplayId").invoke(d)==display &&
+                        sameLayout(source,d)) {
+                        result.routedPort=port;
+                        result.inputService=service;
+                        return result;
+                    }
+                }
+                Thread.sleep(25);
+            } while (android.os.SystemClock.uptimeMillis()<end);
+            Log.w(TAG,"window keyboard layout or display mismatch");
+        } catch (Exception e) {
+            Log.w(TAG,"window keyboard unavailable",e);
+        } finally {
+            if (result==null || result.routedPort==null) {
+                if (result!=null) result.close();
+                if (associated) removePort(service,port);
+            }
+        }
+        return null;
+    }
+
+    private static Class<?> inputApi() throws ClassNotFoundException {
+        return Class.forName("android.hardware.input.IInputManager");
+    }
+
+    private static void removePort(Object service,String port) {
+        try { inputApi().getMethod("removeUniqueIdAssociationByPort",String.class).invoke(service,port); }
+        catch (ReflectiveOperationException e) { Log.w(TAG,"release window keyboard association",e); }
+    }
+
+    private static boolean sameLayout(InputDevice src,InputDevice dst) {
+        for (int key : InputInjector.KEYS.values()) {
+            if (src.getKeyCodeForKeyLocation(key)!=dst.getKeyCodeForKeyLocation(key)) return false;
+            for (int[] level:LEVELS)
+                if (src.getKeyCharacterMap().get(key,level[0])!=dst.getKeyCharacterMap().get(key,level[0])) return false;
+        }
+        return true;
+    }
 
     private UhidKeyboard(FileOutputStream out, String layout) {
         this.out = out;
@@ -70,27 +143,31 @@ final class UhidKeyboard {
 
     /** Null when the system does not allow it: keys still work, with the virtual keyboard's layout. */
     static UhidKeyboard create(String layout) {
+        return create(layout, NAME, "xdesk/web", null);
+    }
+
+    private static UhidKeyboard create(String layout,String name,String port,InputDevice source) {
         FileOutputStream out = null;
         try {
             out = new FileOutputStream("/dev/uhid");
             int country = country(layout);
             ByteBuffer b = ByteBuffer.allocate(EVENT_SIZE).order(ByteOrder.LITTLE_ENDIAN);
             b.putInt(UHID_CREATE2);
-            string(b, NAME, 128);
-            string(b, "xdesk/web", 64);
-            string(b, "xdesk-web-" + layout, 64);
+            string(b, name, 128);
+            string(b, port, 64);
+            string(b, source==null ? "xdesk-web-" + layout : port, 64);
             b.putShort((short) DESCRIPTOR.length);
             b.putShort((short) BUS_USB);
-            b.putInt(VENDOR);
+            b.putInt(source==null ? VENDOR : source.getVendorId());
             // Android remembers a layout per product, and this one must not carry over to another language
-            b.putInt(PRODUCT_BASE + country);
+            b.putInt(source==null ? PRODUCT_BASE + country : source.getProductId());
             b.putInt(1);
             b.putInt(country);
             for (int v : DESCRIPTOR) b.put((byte) v);
             out.write(b.array());
-            Log.i(TAG, "web keyboard " + layout);
+            Log.i(TAG, name + " layout hint " + layout);
             // What is typed next needs it, and it takes Android a moment
-            for (int i = 0; i < APPEAR_TRIES && InputInjector.physicalKeyboard() == null; i++) Thread.sleep(APPEAR_STEP_MS);
+            for (int i = 0; source==null && i < APPEAR_TRIES && InputInjector.physicalKeyboard() == null; i++) Thread.sleep(APPEAR_STEP_MS);
             Thread.sleep(APPEAR_STEP_MS);
             return new UhidKeyboard(out, layout);
         } catch (IOException | SecurityException | InterruptedException e) {
@@ -206,6 +283,10 @@ final class UhidKeyboard {
         return dropped;
     }
 
+    static boolean supports(int scan) {
+        return MODIFIER_OF_SCAN.containsKey(scan) || (scan>=0 && scan<USAGE.length && USAGE[scan]!=0);
+    }
+
     void close() {
         try {
             ByteBuffer b = ByteBuffer.allocate(EVENT_SIZE).order(ByteOrder.LITTLE_ENDIAN);
@@ -214,6 +295,7 @@ final class UhidKeyboard {
         } catch (IOException e) {
             Log.w(TAG, "web keyboard not destroyed", e);
         }
+        if (routedPort!=null) removePort(inputService,routedPort);
         try {
             out.close();
         } catch (IOException ignored) { }

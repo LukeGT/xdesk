@@ -47,6 +47,10 @@ final class DirectSession implements Closeable {
         records.sendPairs(pointerEvent(buttons | wheel,x,y), pointerEvent(buttons,x,y), points);
     }
     void key(boolean down,int sym)throws Exception {
+        // Apple's server interprets X Alt as Command and X Meta as Option.
+        // Convert at the wire boundary, after desktop shortcut translation.
+        if (sym == 0xffe9) sym = 0xffe7;
+        else if (sym == 0xffea || sym == 0xfe03) sym = 0xffe8;
         byte[] event=ByteBuffer.allocate(16).put((byte)255).put((byte)(down?1:0)).putInt(sym).array();
         encrypted(cat(b(16,0),pointerCipher.doFinal(event)));
     }

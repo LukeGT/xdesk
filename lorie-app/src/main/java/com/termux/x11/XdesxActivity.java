@@ -320,7 +320,7 @@ public final class XdesxActivity extends Activity implements DisplayManager.Disp
     private final Set<Integer> keyboards=new HashSet<>();
     private boolean externalKeyboard(int id) {
         InputDevice d=devices.getInputDevice(id);
-        return d!=null && !UhidKeyboard.NAME.equals(d.getName()) && !d.isVirtual() && d.isExternal() &&
+        return d!=null && !UhidKeyboard.owned(d.getName()) && !d.isVirtual() && d.isExternal() &&
                 d.getKeyboardType()==InputDevice.KEYBOARD_TYPE_ALPHABETIC;
     }
     @Override public void onInputDeviceAdded(int id) {

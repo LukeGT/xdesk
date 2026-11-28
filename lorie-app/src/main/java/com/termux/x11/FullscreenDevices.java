@@ -91,7 +91,7 @@ final class FullscreenDevices implements InputManager.InputDeviceListener, Displ
             !(d.supportsSource(InputDevice.SOURCE_MOUSE) || d.supportsSource(InputDevice.SOURCE_MOUSE_RELATIVE) ||
               d.getKeyboardType() == InputDevice.KEYBOARD_TYPE_ALPHABETIC)) return;
         String descriptor = d.getDescriptor();
-        if (descriptor == null || UhidKeyboard.NAME.equals(d.getName())) return;
+        if (descriptor == null || UhidKeyboard.owned(d.getName())) return;
         // A composite mouse/keyboard must keep its pointer on HDMI.
         boolean keyboard = d.getKeyboardType()==InputDevice.KEYBOARD_TYPE_ALPHABETIC &&
                 !d.supportsSource(InputDevice.SOURCE_MOUSE) && !d.supportsSource(InputDevice.SOURCE_MOUSE_RELATIVE) &&

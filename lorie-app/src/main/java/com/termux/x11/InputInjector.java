@@ -699,8 +699,29 @@ final class InputInjector {
         Thread.sleep(40);
     }
 
+    private UhidKeyboard windowKeyboard;
+    private int windowKeyboardSource = -1;
+    private final java.util.HashSet<Integer> windowKeys = new java.util.HashSet<>();
+
     /** The X client packs its active XKB locks above the scan so they survive a focus or device change. */
     void windowKey(int packet, boolean down, int deviceId) throws ReflectiveOperationException {
+        int scan = packet & 0xffff;
+        if (!down && windowKeys.remove(scan)) {
+            if (windowKeyboard!=null) windowKeyboard.key(scan,false);
+            return;
+        }
+        if (down && deviceId>=0 && Build.VERSION.SDK_INT>=33 && UhidKeyboard.supports(scan)) {
+            if (windowKeyboardSource!=deviceId && windowKeys.isEmpty()) {
+                if (windowKeyboard!=null) windowKeyboard.close();
+                windowKeyboardSource=deviceId;
+                InputDevice source=InputDevice.getDevice(deviceId);
+                windowKeyboard=source==null ? null : UhidKeyboard.window(source,display);
+            }
+            if (windowKeyboard!=null && windowKeyboardSource==deviceId) {
+                if (windowKeys.add(scan)) windowKeyboard.key(scan,true);
+                return;
+            }
+        }
         int locks = packet >>> 16;
         int lockMeta = ((locks & 1) == 0 ? 0 : KeyEvent.META_CAPS_LOCK_ON)
             | ((locks & 2) == 0 ? 0 : KeyEvent.META_NUM_LOCK_ON)
@@ -756,6 +777,7 @@ final class InputInjector {
             InputDevice d = InputDevice.getDevice(id);
             if (d == null || !d.isExternal() || d.isVirtual() || d.getKeyboardType() != InputDevice.KEYBOARD_TYPE_ALPHABETIC) continue;
             // Keys that come through here are the browser's when it has its keyboard: one plugged in delivers its own
+            if (UhidKeyboard.WINDOW_NAME.equals(d.getName())) continue;
             if (UhidKeyboard.NAME.equals(d.getName())) return d;
             if (found == null) found = d;
         }
@@ -903,6 +925,10 @@ final class InputInjector {
 
     /** Release every held key and button. Runs when physical input goes back to the phone and when stopping. */
     void releaseAll() throws ReflectiveOperationException, InterruptedException {
+        if (windowKeyboard!=null) windowKeyboard.close();
+        windowKeyboard=null;
+        windowKeyboardSource=-1;
+        windowKeys.clear();
         pendingButton = 0;  // a click that never finished, do not fire it now
         endSwipe();
         cancelTouch();
