@@ -62,7 +62,7 @@ final class SettingsUi {
     Dialog page(String title, View content) {
         // 关掉时从登记的页里去掉。用 onStop 而不是 setOnDismissListener：调用方还会设置自己的
         // dismiss 监听，设置两次只会留下后一个。
-        final Dialog d = new Dialog(c, android.R.style.Theme_Material_NoActionBar) {
+        final Dialog d = new Dialog(c, Style.dark ? android.R.style.Theme_Material_NoActionBar : android.R.style.Theme_Material_Light_NoActionBar) {
             @Override protected void onStop() {
                 super.onStop();
                 openPages.remove(this);
@@ -134,7 +134,7 @@ final class SettingsUi {
     }
 
     Dialog sheet(String title,String note,View content,boolean desktopLogin) {
-        Dialog d = new Dialog(c, android.R.style.Theme_Material_Dialog_NoActionBar);
+        Dialog d = new Dialog(c, Style.dark ? android.R.style.Theme_Material_Dialog_NoActionBar : android.R.style.Theme_Material_Light_Dialog_NoActionBar);
         LinearLayout box = new LinearLayout(c);
         box.setOrientation(LinearLayout.VERTICAL);
         box.setPadding(dp(16), dp(16), dp(16), dp(12));
@@ -171,7 +171,7 @@ final class SettingsUi {
 
     /** 从底部弹出的面板，顶部有把手。内容太长时可以滚动。 */
     Dialog bottomSheet(View header, View content) {
-        Dialog d = new Dialog(c, android.R.style.Theme_Material_Dialog_NoActionBar);
+        Dialog d = new Dialog(c, Style.dark ? android.R.style.Theme_Material_Dialog_NoActionBar : android.R.style.Theme_Material_Light_Dialog_NoActionBar);
         LinearLayout box = new LinearLayout(c);
         box.setOrientation(LinearLayout.VERTICAL);
         box.setPadding(dp(16), dp(10), dp(16), dp(20));
@@ -830,6 +830,7 @@ final class SettingsUi {
             buttons[i].setOnClickListener(v -> {
                 Style.tick(v);
                 for (int k = 0; k < buttons.length; k++) {
+                    buttons[k].setTextColor(Style.buttonText(k == which ? Style.ACCENT : Style.SURFACE_RAISED));
                     buttons[k].setBackground(Style.ripple(c, k == which ? Style.ACCENT : Style.SURFACE_RAISED, Style.RADIUS - 3));
                 }
                 onPick.accept(which);

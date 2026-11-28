@@ -139,7 +139,7 @@ final class XdesxPanelState {
     }
     Locale locale() { return languageLocale(language); }
     static Locale languageLocale(int language) { return language==1 ? Locale.ENGLISH : language==2 ? Locale.SIMPLIFIED_CHINESE : language==3 ? Locale.TRADITIONAL_CHINESE : android.content.res.Resources.getSystem().getConfiguration().getLocales().get(0); }
-    boolean isDark() { return appearance==2 || (appearance==0 && (context.getResources().getConfiguration().uiMode & 48)==32); }
+    boolean isDark() { return Style.usesDark(context, appearance); }
 
     void publish() {
         if (closed) return;

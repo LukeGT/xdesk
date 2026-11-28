@@ -11,6 +11,7 @@ static void edit_mac(GtkButton *button,Panel *p) {
     gchar **v=g_strsplit(row?row:"new\t\t\t\t0\t0\t0","\t",-1);
     GtkWidget *d=gtk_dialog_new_with_buttons(row?T("设备设置"):T("添加 Mac"),GTK_WINDOW(p->mac_manager),GTK_DIALOG_MODAL|GTK_DIALOG_DESTROY_WITH_PARENT,
         T("取消"),GTK_RESPONSE_CANCEL,T("保存"),GTK_RESPONSE_OK,NULL);
+    gtk_widget_set_name(d,"xdesx-settings");
     if(row) gtk_dialog_add_button(GTK_DIALOG(d),T("移除设备"),GTK_RESPONSE_REJECT);
     GtkGrid *grid=GTK_GRID(gtk_grid_new());
     gtk_grid_set_row_spacing(grid,10);gtk_grid_set_column_spacing(grid,12);
@@ -34,6 +35,7 @@ static void edit_mac(GtkButton *button,Panel *p) {
         int response=gtk_dialog_run(GTK_DIALOG(d));
         if(response==GTK_RESPONSE_REJECT){
             GtkWidget *confirm=gtk_message_dialog_new(GTK_WINDOW(d),GTK_DIALOG_MODAL,GTK_MESSAGE_QUESTION,GTK_BUTTONS_NONE,"%s",T("移除此 Mac 及已保存的凭据？"));
+            gtk_widget_set_name(confirm,"xdesx-settings");
             gtk_dialog_add_buttons(GTK_DIALOG(confirm),T("取消"),GTK_RESPONSE_CANCEL,T("移除"),GTK_RESPONSE_OK,NULL);
             int answer=gtk_dialog_run(GTK_DIALOG(confirm));gtk_widget_destroy(confirm);
             if(answer!=GTK_RESPONSE_OK)continue;

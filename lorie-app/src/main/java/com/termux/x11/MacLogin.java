@@ -430,7 +430,7 @@ public final class MacLogin {
         }
 
         TextView pill(String s, int color) {
-            TextView b = text(s, Style.TEXT, 14);
+            TextView b = text(s, Style.buttonText(color), 14);
             b.setGravity(Gravity.CENTER);
             b.setSingleLine(true);
             b.setPadding(dp(16), 0, dp(16), 0);

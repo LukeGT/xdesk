@@ -120,7 +120,7 @@ public final class XdesxActivity extends Activity implements DisplayManager.Disp
         }
         if (fullWindow == null && !android.provider.Settings.canDrawOverlays(this)) {
             w.cancelInitialFullscreen();
-            new android.app.AlertDialog.Builder(this).setMessage(getString(com.termux.x11.app.R.string.xu_overlay_prompt)).setNegativeButton(getString(com.termux.x11.app.R.string.xu_cancel),null).setPositiveButton(getString(com.termux.x11.app.R.string.xu_open_permissions),(a,b)->startActivity(new Intent(android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION,android.net.Uri.parse("package:"+getPackageName())))).show();
+            new android.app.AlertDialog.Builder(this, Style.dark ? android.R.style.Theme_Material_Dialog_Alert : android.R.style.Theme_Material_Light_Dialog_Alert).setMessage(getString(com.termux.x11.app.R.string.xu_overlay_prompt)).setNegativeButton(getString(com.termux.x11.app.R.string.xu_cancel),null).setPositiveButton(getString(com.termux.x11.app.R.string.xu_open_permissions),(a,b)->startActivity(new Intent(android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION,android.net.Uri.parse("package:"+getPackageName())))).show();
             return;
         }
         IInjector service = injector;
@@ -615,11 +615,19 @@ public final class XdesxActivity extends Activity implements DisplayManager.Disp
 
     @Override public void onConfigurationChanged(android.content.res.Configuration config) {
         super.onConfigurationChanged(config);
+        if (panel != null) {
+            Style.applyAppearance(panel.isDark());
+            applyControllerTheme();
+        }
         if (controls!=null) sizePhoneScreen();
         refreshPhoneControls();
         if(panel!=null)panel.publish();
     }
+    private void applyControllerTheme() {
+        setTheme(Style.dark ? com.termux.x11.app.R.style.XdesxController : com.termux.x11.app.R.style.XdesxControllerLight);
+    }
     @Override public void onCreate(Bundle saved) {
+        applyControllerTheme();
         super.onCreate(saved);
         ((XdesxApp)getApplication()).observeDesktop(this::syncDesktopKeys);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
@@ -899,7 +907,7 @@ public final class XdesxActivity extends Activity implements DisplayManager.Disp
                     : android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS)
                     .putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, getPackageName());
             if (appEnabled) settings.putExtra(android.provider.Settings.EXTRA_CHANNEL_ID, PairingService.CHANNEL);
-            new android.app.AlertDialog.Builder(this).setTitle(getString(com.termux.x11.app.R.string.xu_enable_pairing_notifications))
+            new android.app.AlertDialog.Builder(this, Style.dark ? android.R.style.Theme_Material_Dialog_Alert : android.R.style.Theme_Material_Light_Dialog_Alert).setTitle(getString(com.termux.x11.app.R.string.xu_enable_pairing_notifications))
                     .setMessage(getString(com.termux.x11.app.R.string.xu_pairing_notifications_hint))
                     .setNegativeButton(android.R.string.cancel, null)
                     .setPositiveButton(getString(com.termux.x11.app.R.string.xu_open_notification_settings), (dialog, which) -> startActivityForResult(settings, REQUEST_PAIRING_SETTINGS)).show();
@@ -1120,7 +1128,11 @@ public final class XdesxActivity extends Activity implements DisplayManager.Disp
                     prefs.edit().remove("previous-system-night").apply();
             }
         } catch(RemoteException e){Log.w("XDesX","system appearance",e);}
-        panel.appearance=value;panel.saveOptions();refreshPhoneControls();
+        panel.appearance=value;
+        panel.saveOptions();
+        Style.applyAppearance(panel.isDark());
+        applyControllerTheme();
+        refreshPhoneControls();
     }
     private void panelAction(String action) {
         if(action.equals("x-fullscreen-on") || action.equals("x-fullscreen-off")) {

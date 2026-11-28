@@ -5,10 +5,10 @@ static void style_desktop(Panel *p) {
     g_object_set(gtk_settings_get_default(),"gtk-application-prefer-dark-theme",p->dark,NULL);
     char *css=g_strdup_printf("%s * {font-family:'Source Han Sans CN','Noto Sans CJK SC',sans-serif;font-size:%dpx;}"
         ".xfce4-panel,#xdesx-bar,#xdesx-launcher,#xdesx-notifications,#xdesx-settings,menu,popover {background:@surface;color:@ink;}"
-        "button,entry,menuitem {color:@ink;} #xdesx-launcher button,#xdesx-notifications button,#xdesx-settings button,#xdesx-bar button {background:@card;color:@ink;border:0;box-shadow:none;border-radius:6px;padding:4px %dpx;}"
+        "button,entry,menuitem {color:@ink;} #xdesx-launcher button,#xdesx-notifications button,#xdesx-settings button,popover button,#xdesx-bar button {background:@card;color:@ink;border:0;box-shadow:none;border-radius:6px;padding:4px %dpx;}"
         "#xdesx-bar button {background:transparent;padding:0 %dpx;min-height:0;}"
         "#xdesx-bar .task {background:@card;} #xdesx-bar .task.active,#xdesx-settings .chosen,#xdesx-launcher button:checked {background:@accent;}"
-        "#xdesx-settings button:hover,#xdesx-launcher button:hover,#xdesx-notifications button:hover,#xdesx-bar button:hover,menuitem:hover {background:@hover;}"
+        "#xdesx-settings button:hover,#xdesx-launcher button:hover,#xdesx-notifications button:hover,#xdesx-bar button:hover,popover button:hover,menuitem:hover {background:@hover;}"
         "#xdesx-settings stacksidebar list {background:@surface;} #xdesx-settings stacksidebar row {color:@ink;padding:6px;border-radius:7px;margin:2px 6px;}"
         "#xdesx-settings stacksidebar row:selected {background:@accent;} #xdesx-settings stack {background:@surface;}"
         ".content-card {background:@card;color:@ink;border:1px solid @divider;border-radius:12px;padding:0.9em;} .card-title {font-weight:bold;} #xdesx-settings button,#xdesx-notifications button {background:@surface;border:1px solid @divider;min-height:1.8em;padding:0.28em 0.8em;} #xdesx-settings button.chosen {background:@accent;} .page-title {font-weight:bold;font-size:%dpx;}"
