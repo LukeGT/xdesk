@@ -20,6 +20,27 @@ import org.json.JSONArray;
 /** Minimal phone controller for the native Termux energy experiment. */
 public final class XdesxActivity extends Activity implements DisplayManager.DisplayListener, InputManager.InputDeviceListener {
     private final DesktopInput input = new DesktopInput();
+    private final class WindowCycle {
+        private boolean held;
+        private int steps;
+
+        void step(int direction) {
+            if (!held) { input.key(56,true); held=true; }
+            if (direction<0) input.key(42,true);
+            input.tapKey(15);
+            if (direction<0) input.key(42,false);
+            steps+=direction;
+        }
+
+        void finish(boolean cancel) {
+            if (!held) return;
+            if (cancel || steps==0) input.tapKey(1);
+            input.key(56,false);
+            held=false;
+            steps=0;
+        }
+    }
+    private final WindowCycle viewportCycle=new WindowCycle(), padCycle=new WindowCycle();
     private XdesxRuntime runtime;
     private XdesxCast cast;
     private int castDisplay=Display.INVALID_DISPLAY;
@@ -86,6 +107,7 @@ public final class XdesxActivity extends Activity implements DisplayManager.Disp
         if (bar != null) bar.close();
     }
     private void toggleWindow(XdesxWindow w) {
+        padCycle.finish(true);
         Display d=displays.getDisplay(external);
         if (w==null) return;
         if (d==null || switching || (fullWindow!=null && fullWindow!=w)) {
@@ -446,20 +468,16 @@ public final class XdesxActivity extends Activity implements DisplayManager.Disp
             public boolean begin(float x,float y) {return beginPhoneScroll(x,y);}
             public void move(float dx,float dy) {movePhoneScroll(dx,dy);}
         },new PhoneDesktopViewport.DesktopActions() {
-            private boolean alt;
             public boolean available(){return phoneMode && !switching && fullWindow==null && external>=0 && external==phoneDisplay;}
             public void contextClick(float x,float y){
                 input.warpTo(x/Math.max(1,phoneScreen.getWidth()-1),y/Math.max(1,phoneScreen.getHeight()-1));
                 input.click(3);
             }
             public void cycle(int direction){
-                if (!alt){input.key(56,true);alt=true;}
-                if (direction<0) input.key(42,true);
-                input.tapKey(15);
-                if (direction<0) input.key(42,false);
+                viewportCycle.step(direction);
             }
             public void finishCycle(boolean cancel){
-                if (alt){if(cancel) input.tapKey(1);input.key(56,false);alt=false;}
+                viewportCycle.finish(cancel);
             }
         });
         phoneScreen=phoneViewport.screen;
@@ -475,6 +493,13 @@ public final class XdesxActivity extends Activity implements DisplayManager.Disp
             }
         });
         pad=new TouchpadView(this, new GestureOutput() {
+            @Override public void action(int action,int arg) {
+                if (action!=io.github.n2ray.xdesk.input.Input.SWITCH_APP) return;
+                boolean available=external>0 && !switching && fullWindow==null && !gamePassthrough
+                    && ((XdesxApp)getApplication()).desktopVisible(external);
+                if (!available || arg==0) padCycle.finish(!available);
+                else padCycle.step(-arg); // Match the viewport: swipe left to select the next X window.
+            }
             public void move(int x,int y) {
                 int speed=panel==null?100:panel.padSpeed;
                 float dx=x*speed/100f, dy=y*speed/100f;
@@ -995,6 +1020,7 @@ public final class XdesxActivity extends Activity implements DisplayManager.Disp
         if (controls!=null && getDisplay()!=null && id==getDisplay().getDisplayId()) sizePhoneScreen();
     }
     public void onDisplayRemoved(int id) {
+        if (id==external) padCycle.finish(true);
         if(id==castDisplay){
             castDisplay=Display.INVALID_DISPLAY;
             if(external!=id)return;
@@ -1048,6 +1074,7 @@ public final class XdesxActivity extends Activity implements DisplayManager.Disp
         return mouse.mouseBeforeCapture(e);
     }
     @Override public boolean dispatchTouchEvent(MotionEvent e) {
+        if (e.getActionMasked()==MotionEvent.ACTION_CANCEL) padCycle.finish(true);
         if (e.isFromSource(InputDevice.SOURCE_TOUCHSCREEN)) {
             int phase=e.getActionMasked();
             if(phase==MotionEvent.ACTION_DOWN){
@@ -1114,6 +1141,7 @@ public final class XdesxActivity extends Activity implements DisplayManager.Disp
         if (!nativeInput(4,e.getScanCode(),down?1:0)) input.key(e.getScanCode(),down);
     }
     @Override protected void onPause() {
+        padCycle.finish(true);
         if(functionKeys!=null)functionKeys.release();
         if(phoneViewport!=null)phoneViewport.cancelGestures();
         phoneResumed=false; touching=false; waking=false;
