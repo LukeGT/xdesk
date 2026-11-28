@@ -126,6 +126,7 @@ static void launcher_settings(GtkButton *button,Launcher *l) {
 static void launcher_exit(GtkButton *b,Launcher *l) {
     gtk_widget_hide(l->popup);
     GtkWidget *d=gtk_message_dialog_new(NULL,GTK_DIALOG_MODAL,GTK_MESSAGE_QUESTION,GTK_BUTTONS_NONE,"%s",T("结束外屏桌面？"));
+    gtk_widget_set_name(d,"xdesx-settings");
     gtk_message_dialog_format_secondary_text(GTK_MESSAGE_DIALOG(d),"%s",T("所有桌面窗口都将关闭。请先保存正在进行的工作。"));
     gtk_dialog_add_buttons(GTK_DIALOG(d),T("取消"),GTK_RESPONSE_CANCEL,T("结束桌面"),GTK_RESPONSE_ACCEPT,NULL);
     gtk_dialog_set_default_response(GTK_DIALOG(d),GTK_RESPONSE_CANCEL);
