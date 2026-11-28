@@ -167,12 +167,13 @@ final class ScreenShareSource implements ContentSource {
         i.putExtra(ScreenShareLoginActivity.EXTRA_HOST, id);
         i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
         if (result instanceof WindowResult) {
-            // The password sheet needs a physical display. The viewer still belongs to displayId.
+            // Without a physical keyboard the phone hosts both the secure editor and its IME.
+            // Only the login moves; the viewer still opens on displayId.
             int target=Display.DEFAULT_DISPLAY;
             XdesxApp desktop=(XdesxApp)context;
             int receiver=WirelessDisplay.displayId();
             boolean projecting=receiver>0 && desktop.activeDesktopDisplay==receiver;
-            if (desktop.phoneDesktopId==Display.INVALID_DISPLAY && !projecting) {
+            if (desktop.phoneDesktopId==Display.INVALID_DISPLAY && !projecting && ImePlacement.hasPhysicalKeyboard()) {
                 Display hdmi=TargetDisplay.real(context.getSystemService(DisplayManager.class));
                 if (hdmi==null) { loginCancelled(id); return; }
                 target=hdmi.getDisplayId();
