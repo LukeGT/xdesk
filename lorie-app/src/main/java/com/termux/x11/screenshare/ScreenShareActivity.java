@@ -273,10 +273,25 @@ public final class ScreenShareActivity extends Activity implements SurfaceHolder
             view.setPointerIcon(shape==null?null:android.view.PointerIcon.create(shape.bitmap,Math.max(0,Math.min(shape.hotX,shape.bitmap.getWidth()-1)),Math.max(0,Math.min(shape.hotY,shape.bitmap.getHeight()-1))));
         }
         arrow.shape = shape;
+        publishWindowCursor();
         arrow.invalidate();
         placeArrow();
     }
 
+    private CursorUpdates.Shape publishedShape;
+    private final android.graphics.Rect publishedBounds=new android.graphics.Rect();
+    private void publishWindowCursor(){
+        String key=getIntent().getStringExtra("xdesx_window");
+        if(key==null || view==null || arrow==null || view.getWidth()<1 || viewers.get(hostId)!=this)return;
+        view.getLocationOnScreen(pictureOrigin);
+        android.graphics.Rect bounds=new android.graphics.Rect(pictureOrigin[0],pictureOrigin[1],
+                pictureOrigin[0]+view.getWidth(),pictureOrigin[1]+view.getHeight());
+        CursorUpdates.Shape shape=arrow.shape;
+        if(shape==publishedShape && bounds.equals(publishedBounds))return;
+        publishedShape=shape;publishedBounds.set(bounds);
+        com.termux.x11.XdesxMacActivity.pictureCursor(key,shape==null?null:shape.bitmap,
+                shape==null?0:shape.hotX,shape==null?0:shape.hotY,bounds);
+    }
     private void placeArrow() {
         if (desktopInput!=null && !phonePointer) return;
         if (arrow == null || session == null || pointerX < 0 || view.getWidth() < 2) {
@@ -455,7 +470,7 @@ public final class ScreenShareActivity extends Activity implements SurfaceHolder
         arrow = new ArrowView(this, u);
         arrow.setVisibility(View.INVISIBLE);
         frame.addView(arrow, new FrameLayout.LayoutParams(arrow.w(), arrow.h(), Gravity.TOP | Gravity.START));
-        view.addOnLayoutChangeListener((v, l, t, r, bottom, ol, ot, or, ob) -> placeArrow());
+        view.addOnLayoutChangeListener((v, l, t, r, bottom, ol, ot, or, ob) -> {placeArrow();publishWindowCursor();});
         // Black until the first picture (about ten seconds after the password): say what is going on
         if (!s.hadPicture()) {
             connecting = new com.termux.x11.ConnectingCard(this, getDisplay(), getString(R.string.xd_ss_connecting, s.host.label()));
@@ -485,7 +500,8 @@ public final class ScreenShareActivity extends Activity implements SurfaceHolder
         if (devices != null) devices.unregisterInputDeviceListener(deviceListener);
         sampling = false;
         if (session != null && viewers.get(hostId)==this) session.detach();
-        if(hostId!=null)viewers.remove(hostId,this);
+        if(hostId!=null && viewers.remove(hostId,this))
+            com.termux.x11.XdesxMacActivity.pictureCursor(getIntent().getStringExtra("xdesx_window"),null,0,0,new android.graphics.Rect());
         super.onDestroy();
     }
 

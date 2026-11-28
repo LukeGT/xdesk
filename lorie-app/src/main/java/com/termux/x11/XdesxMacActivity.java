@@ -28,6 +28,11 @@ public final class XdesxMacActivity extends Activity implements ScreenShareSourc
             }
         });
     }
+    static final java.util.concurrent.ConcurrentMap<String,XdesxWindow> cursorWindows=new java.util.concurrent.ConcurrentHashMap<>();
+    public static void pictureCursor(String key,android.graphics.Bitmap bitmap,int hotX,int hotY,android.graphics.Rect picture){
+        XdesxWindow window=key==null?null:cursorWindows.get(key);
+        if(window!=null)window.pictureCursor(bitmap,hotX,hotY,picture);
+    }
     private String key,host;
     private boolean waitingForMove;
     private boolean pending;
@@ -78,7 +83,7 @@ public final class XdesxMacActivity extends Activity implements ScreenShareSourc
 
         pending=false;
         startActivity(new Intent(this,ScreenShareActivity.class)
-            .putExtra(ScreenShareActivity.EXTRA_HOST,id).putExtra("xdesx_input",true)
+            .putExtra(ScreenShareActivity.EXTRA_HOST,id).putExtra("xdesx_input",true).putExtra("xdesx_window",key)
             .addFlags(Intent.FLAG_ACTIVITY_NO_ANIMATION));
     }
     public void shown(String key, InputSink input) { }

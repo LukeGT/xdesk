@@ -119,6 +119,7 @@ final class XdesxWindow {
     }
     void start() {
         frames.start();
+        if(mac())XdesxMacActivity.cursorWindows.put(key,this);
         new Thread(this::run,"xdesx-window").start();
     }
     void stop() {
@@ -176,7 +177,7 @@ final class XdesxWindow {
             editorFocus(false);
             stopped=true; control=null;
             restoreDensity();
-            if (mac()) XdesxMacActivity.closeWindow(key);
+            if (mac()) { XdesxMacActivity.cursorWindows.remove(key,this); XdesxMacActivity.closeWindow(key); }
             if (display>=0) try { injector.releaseXdesxDisplay(display); } catch(Exception ignored) {}
             frames.quitSafely();
             try { frames.join(); } catch (InterruptedException e) { Thread.currentThread().interrupt(); }
@@ -277,6 +278,39 @@ final class XdesxWindow {
         byte[] hint=java.nio.ByteBuffer.allocate(8).putInt(width).putInt(height).array();
         int sent=0;
         while(sent<hint.length)sent+=Os.write(control.getFileDescriptor(),hint,sent,hint.length-sent);
+    }
+
+    void pictureCursor(android.graphics.Bitmap bitmap,int hotX,int hotY,android.graphics.Rect picture){
+        if(stopped)return;
+        android.os.Looper loop=frames.getLooper();
+        if(loop==null)return;
+        new Handler(loop).post(()->{
+            if(stopped)return;
+            int w=bitmap==null?0:bitmap.getWidth(), h=bitmap==null?0:bitmap.getHeight();
+            if(w>512 || h>512)return;
+            // A separate connection keeps cursor data out of the input and frame streams.
+            try(ParcelFileDescriptor fd=server.xdesxSocket(key)){
+                if(fd==null)return;
+                try(DataOutputStream out=new DataOutputStream(new BufferedOutputStream(
+                        new ParcelFileDescriptor.AutoCloseOutputStream(fd)))){
+                    out.writeInt(0);out.writeInt(32+4*w*h);
+                    out.writeInt(picture.left);out.writeInt(picture.top);
+                    out.writeInt(picture.right);out.writeInt(picture.bottom);
+                    out.writeInt(w);out.writeInt(h);out.writeInt(hotX);out.writeInt(hotY);
+                    if(bitmap!=null){
+                        int[] pixels=new int[w*h];
+                        bitmap.getPixels(pixels,0,w,0,0,w,h);
+                        for(int argb:pixels){
+                            int a=argb>>>24;
+                            int r=(((argb>>>16)&255)*a+127)/255;
+                            int g=(((argb>>>8)&255)*a+127)/255;
+                            int b=((argb&255)*a+127)/255;
+                            out.writeInt((a<<24)|(r<<16)|(g<<8)|b);
+                        }
+                    }
+                }
+            }catch(Exception e){if(!stopped)Log.w("XDesX","Mac window cursor",e);}
+        });
     }
 
     private boolean logged;

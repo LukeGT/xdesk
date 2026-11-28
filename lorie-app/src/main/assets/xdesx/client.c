@@ -1,5 +1,6 @@
 #include <X11/Xlib.h>
 #include <X11/Xlib-xcb.h>
+#include <X11/Xcursor/Xcursor.h>
 #include <X11/Xatom.h>
 #include <X11/XKBlib.h>
 #include <X11/keysym.h>
@@ -130,6 +131,49 @@ static int fullscreen_linux(const char *id, const char *pid_text, const char *wm
     return target?0:1;
 }
 
+/* The X window owns the remote sprite. Decorations, other windows and letterbox
+ * margins inherit their usual cursor; no cursor pixels enter the video frame. */
+struct picture_cursor {
+    Cursor shape;
+    int left,top,right,bottom,applied;
+};
+static void cursor_at(Display *d,Window win,struct picture_cursor *c,int x,int y) {
+    int inside=c->shape && x>=c->left && x<c->right && y>=c->top && y<c->bottom;
+    if(inside==c->applied)return;
+    XDefineCursor(d,win,inside?c->shape:None);
+    c->applied=inside;
+    XFlush(d);
+}
+static void read_picture_cursor(int fd,uint32_t bytes,Display *d,Window win,struct picture_cursor *c) {
+    uint32_t hdr[8];
+    if(bytes<sizeof(hdr) || recv(fd,hdr,sizeof(hdr),MSG_WAITALL)!=sizeof(hdr))return;
+    for(int i=0;i<8;i++)hdr[i]=ntohl(hdr[i]);
+    unsigned width=hdr[4],height=hdr[5];
+    if(width>512 || height>512 || bytes!=sizeof(hdr)+4*width*height)return;
+    Cursor next=None;
+    if(width && height){
+        if(hdr[6]>=width || hdr[7]>=height)return;
+        XcursorImage *im=XcursorImageCreate(width,height);
+        if(!im)return;
+        size_t len=width*height*sizeof(*im->pixels);
+        if(recv(fd,im->pixels,len,MSG_WAITALL)==(ssize_t)len){
+            im->xhot=hdr[6];im->yhot=hdr[7];
+            for(unsigned i=0;i<width*height;i++)im->pixels[i]=ntohl(im->pixels[i]);
+            next=XcursorImageLoadCursor(d,im);
+        }
+        XcursorImageDestroy(im);
+        if(!next)return;
+    }
+    Cursor old=c->shape;
+    c->shape=next;c->applied=-1;
+    c->left=(int)hdr[0];c->top=(int)hdr[1];c->right=(int)hdr[2];c->bottom=(int)hdr[3];
+    Window root,child;
+    int rx,ry,x,y;unsigned mask;
+    if(!XQueryPointer(d,win,&root,&child,&rx,&ry,&x,&y,&mask))x=y=INT_MIN;
+    cursor_at(d,win,c,x,y);
+    if(old)XFreeCursor(d,old);
+}
+
 int main(int argc, char **argv) {
     if(argc==5 && !strcmp(argv[1],"--linux-fullscreen")) return fullscreen_linux(argv[2],argv[3],argv[4]);
     if (argc == 2 && strcmp(argv[1], "--check-display") == 0) {
@@ -216,7 +260,8 @@ int main(int argc, char **argv) {
     XSetWMProtocols(d,win,protocols,2);
     Atom wm_state=XInternAtom(d,"WM_STATE",False);
     int minimized=0;
-    XSelectInput(d, win, FocusChangeMask | PropertyChangeMask | StructureNotifyMask | PointerMotionMask | ButtonPressMask | ButtonReleaseMask | KeyPressMask | KeyReleaseMask);
+    struct picture_cursor cursor={0};
+    XSelectInput(d, win, EnterWindowMask | FocusChangeMask | PropertyChangeMask | StructureNotifyMask | PointerMotionMask | ButtonPressMask | ButtonReleaseMask | KeyPressMask | KeyReleaseMask);
     uint32_t initial_aspect[2];
     if(recv(ctrl,initial_aspect,sizeof(initial_aspect),MSG_WAITALL)!=sizeof(initial_aspect))return 1;
     int aw=fixed1080?16:(int)ntohl(initial_aspect[0]);
@@ -284,6 +329,8 @@ int main(int argc, char **argv) {
                 w = e.xconfigure.width; h = e.xconfigure.height;
                 if (!event(ctrl, 1, w, h)) return 1;
             }
+            if (e.type==EnterNotify)cursor_at(d,win,&cursor,e.xcrossing.x,e.xcrossing.y);
+            if (e.type==MotionNotify)cursor_at(d,win,&cursor,e.xmotion.x,e.xmotion.y);
             if (e.type == MotionNotify && !event(ctrl,6,e.xmotion.x,e.xmotion.y)) return 1;
             if (e.type == ButtonPress || e.type == ButtonRelease) {
                 unsigned b=e.xbutton.button;
@@ -335,6 +382,11 @@ int main(int argc, char **argv) {
         uint32_t header[2];
         if (frame < 0 || recv(frame, header, sizeof(header), MSG_WAITALL) != sizeof(header)) return 1;
         int fw = ntohl(header[0]), fh = ntohl(header[1]);
+        if(fw==0){
+            read_picture_cursor(frame,(uint32_t)fh,d,win,&cursor);
+            close(frame);
+            continue;
+        }
         xcb_pixmap_t pix = xcb_generate_id(conn);
         int fd = dup(frame);
         xcb_void_cookie_t request = xcb_dri3_pixmap_from_buffers_checked(conn,pix,win,1,fw,fh,
