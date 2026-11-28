@@ -1000,8 +1000,9 @@ public final class XdesxActivity extends Activity implements DisplayManager.Disp
         prefs.putInt("xdeskDpi",dpi);
         DesktopScale.applyDpi(dpi);
         MainActivity host=MainActivity.getInstance("");
-        if(host!=null && host.getDisplay()!=null && host.getDisplay().getDisplayId()==external)
-            host.onPreferencesChanged("displayResolutionCustom");
+        // LorieView.onMeasure rereads the output dimensions without requesting input focus.
+        if(host!=null && host.getDisplay()!=null && host.getDisplay().getDisplayId()==external
+                && host.getLorieView()!=null) host.getLorieView().requestLayout();
         Log.i("XDesX","panel scale="+panel.scale+" render="+w+"x"+h);
     }
     private void chooseWallpaper() {
