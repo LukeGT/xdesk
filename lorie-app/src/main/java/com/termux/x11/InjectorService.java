@@ -1079,7 +1079,7 @@ public class InjectorService extends IInjector.Stub {
     }
     // A UHID mouse still attached as the only Android pointer can leave a second arrow
     // over a third-party fullscreen activity. Suspend only our own device for this route.
-    private boolean linearFullscreenPad;
+    private volatile boolean linearFullscreenPad;
     @Override public boolean xdesxLinearFullscreenPad(int display,boolean enable) {
         synchronized(appDisplays) {
             if(display<0 || display!=xdesxNativeDisplay || fullscreenPassthrough) return false;
@@ -1122,7 +1122,7 @@ public class InjectorService extends IInjector.Stub {
         fullscreenMouse.setGrabbed(enabled);
         post(() -> {
             injector.releaseAll();
-            pointer.show(enabled);
+            pointer.show(enabled || (linearFullscreenPad && padPointerVisible));
             Log.i(TAG, "protected fullscreen cursor " + (enabled ? "software" : "system"));
         });
     }
