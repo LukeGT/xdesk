@@ -777,7 +777,11 @@ final class BuiltinLinux {
         // The home XDesk keeps (a reset leaves it) is the user xdesk's; root's own /root is the system's
         new File(rootfs, "home/xdesk").mkdirs();  // the binding's place, in a system from before too
         cmd.add("-b"); cmd.add(home.getPath() + ":/home/xdesk");
-        boolean phoneStorage = PhoneStorage.bind(cmd, rootfs);
+        // GUI apps inherit the session's binds. The separate launch client only writes to its request pipe.
+        boolean userSession = "/usr/local/bin/xdesk-session".equals(script)
+                || "/usr/local/bin/xdesk-desktop".equals(script)
+                || "/usr/local/bin/xdesk-sshd".equals(script);
+        boolean phoneStorage = userSession && PhoneStorage.bind(cmd, rootfs);
         File shared = XdesxFiles.sharedRoot(c);
         if (shared != null) {
             new File(rootfs, "mnt/xdesx").mkdirs();
