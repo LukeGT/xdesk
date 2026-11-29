@@ -14,20 +14,43 @@ static void task_click(GtkButton *button, Panel *p) {
     }
     popup(menu,GTK_WIDGET(button));
 }
-static gboolean task_context(GtkWidget *button,GdkEventButton *event,Panel *p) {
-    if (event->button!=3) return FALSE;
-    GPtrArray *windows=g_object_get_data(G_OBJECT(button),"windows");
-    WnckWindow *w=g_ptr_array_index(windows,0);
+static void toggle_task_fullscreen(GtkMenuItem *entry,WnckWindow *w) {
+    gboolean fullscreen=wnck_window_is_fullscreen(w);
+    activate_window(GTK_WIDGET(entry),w);
+    wnck_window_set_fullscreen(w,!fullscreen);
+}
+static GtkWidget *task_window_menu(WnckWindow *w) {
     GtkWidget *menu=wnck_action_menu_new(w);
+    if (wnck_window_get_window_type(w)!=WNCK_WINDOW_NORMAL ||
+        g_strcmp0(wnck_window_get_class_group_name(w),"XdesxSettings")==0) return menu;
     Display *d=GDK_DISPLAY_XDISPLAY(gdk_display_get_default());
     Atom type; int format; unsigned long count,remaining; unsigned char *key=NULL;
     if (XGetWindowProperty(d,wnck_window_get_xid(w),XInternAtom(d,"_XDESX_KEY",False),0,8,
-            False,XA_STRING,&type,&format,&count,&remaining,&key)==Success && key && count==32) {
+            False,XA_STRING,&type,&format,&count,&remaining,&key)==Success && type==XA_STRING && format==8 && key && count==32 && remaining==0) {
         char *op=g_strdup_printf("full-%.*s",32,key);
-        command(menu,T("在外屏原生全屏打开"),op);
+        command(menu,T("全屏"),op);
         g_free(op);
+    } else if (wnck_window_get_actions(w)&WNCK_WINDOW_ACTION_FULLSCREEN) {
+        GtkWidget *entry=item(menu,wnck_window_is_fullscreen(w)?T("返回窗口"):T("全屏"));
+        g_signal_connect_object(entry,"activate",G_CALLBACK(toggle_task_fullscreen),w,0);
     }
     if (key) XFree(key);
+    return menu;
+}
+static gboolean task_context(GtkWidget *button,GdkEventButton *event,Panel *p) {
+    if (event->button!=3) return FALSE;
+    GPtrArray *windows=g_object_get_data(G_OBJECT(button),"windows");
+    GtkWidget *menu;
+    if (windows->len==1) {
+        menu=task_window_menu(g_ptr_array_index(windows,0));
+    } else {
+        menu=gtk_menu_new();
+        for (guint i=0;i<windows->len;i++) {
+            WnckWindow *w=g_ptr_array_index(windows,i);
+            GtkWidget *entry=item(menu,wnck_window_get_name(w));
+            gtk_menu_item_set_submenu(GTK_MENU_ITEM(entry),task_window_menu(w));
+        }
+    }
     popup(menu,button);
     return TRUE;
 }

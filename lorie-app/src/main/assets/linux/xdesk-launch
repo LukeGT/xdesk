@@ -57,9 +57,11 @@ case "$1" in
         set -- sh -c "exec $cmd"
     fi
     if [ "${XDESX_SHARED_X:-0}" = 1 ]; then
-        # Turnip's tiled path can leave stale rectangles in Blender's viewport during video playback.
+        # On Adreno, Turnip's tiled path can leave stale regions in Blender and in
+        # SolidCraft behind its file chooser. Keep hardware rendering in sysmem mode.
         case "$cmd" in
-            blender|blender\ *|/usr/bin/blender|/usr/bin/blender\ *)
+            blender|blender\ *|/usr/bin/blender|/usr/bin/blender\ *|\
+            solidcraft|solidcraft\ *|/usr/bin/solidcraft|/usr/bin/solidcraft\ *)
                 if [ "${MESA_LOADER_DRIVER_OVERRIDE:-}" = zink ] && [ -e /dev/kgsl-3d0 ]; then
                     export TU_DEBUG="${TU_DEBUG-sysmem}"
                 fi ;;

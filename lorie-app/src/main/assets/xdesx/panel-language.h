@@ -99,6 +99,7 @@ static const char *T(const char *source) {
         {"取消", "Cancel", "取消"},
         {"取消下载", "Cancel Download", "取消下載"},
         {"固定 1080p", "Use fixed 1080p", "固定 1080p"},
+        {"全屏", "Full Screen", "全螢幕"},
         {"在外屏原生全屏打开", "Enter Native Full Screen", "在外接螢幕原生全屏打開"},
         {"在手机上授权通知访问", "Allow Notification Access on Phone", "在手機上授權通知訪問"},
         {"填满", "Fill", "填滿"},

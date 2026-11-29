@@ -878,7 +878,8 @@ final class BuiltinLinux {
         writeAsset("xdesk-update");
         File marker = new File(rootfs, "tmp/xdesk-updating");
         marker.delete();
-        ProcessBuilder u = new ProcessBuilder(containerCmd("/usr/local/bin/xdesk-update"));
+        ProcessBuilder u = new ProcessBuilder(containerCmd("/usr/local/bin/xdesk-update",
+                "XDESX_APPS_ONLY=" + (xdesx() ? "1" : "0")));
         u.environment().remove("LD_PRELOAD");
         u.redirectErrorStream(true).redirectOutput(ProcessBuilder.Redirect.appendTo(new File(logDir(), "update.log")));
         Process p = u.start();

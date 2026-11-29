@@ -51,6 +51,8 @@ jobs:
         print(len(first), 'hard-linked files, the rest of their names now symlinks')
         PY
         test -x rootfs/usr/bin/xterm && test ! -e rootfs/usr/bin/xfwm4 && test ! -e rootfs/usr/bin/xfce4-session
+        test -f rootfs/usr/share/dbus-1/services/org.freedesktop.portal.Desktop.service
+        grep -q org.freedesktop.impl.portal.FileChooser rootfs/usr/share/xdg-desktop-portal/portals/gtk.portal
         sudo tar --hard-dereference --numeric-owner -C rootfs -czf xdesx-ubuntu-apps-arm64.tar.gz .
         sha256sum xdesx-ubuntu-apps-arm64.tar.gz | tee xdesx-ubuntu-apps-arm64.tar.gz.sha256
         ls -la xdesx-ubuntu-apps-arm64.tar.gz
