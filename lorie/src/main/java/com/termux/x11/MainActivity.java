@@ -202,6 +202,28 @@ public class MainActivity extends AppCompatActivity {
      */
     public static IntPredicate displayAllowed;
 
+    /**
+     * Set by the host app: the displays this window is meant to be seen on, among the allowed ones. Elsewhere (XDesk:
+     * the phone's screen, where the system moves it when its display goes) the window steps behind, still connected to
+     * X, and {@link #steppedAside} brings the host forward. Null keeps the window wherever it is.
+     */
+    public static IntPredicate displayShown;
+    public static java.util.function.Consumer<android.app.Activity> steppedAside;
+
+    /** Moves the task behind when the window is on a display it is not meant to be seen on. Returns true then. */
+    private boolean stepAsideIfHidden() {
+        Display d = getDisplay();
+        IntPredicate shown = displayShown;
+        if (redirected || isFinishing() || shown == null || d == null || shown.test(d.getDisplayId()))
+            return false;
+        Log.i("MainActivity", "stepping aside, not shown on display " + d.getDisplayId());
+        moveTaskToBack(true);
+        java.util.function.Consumer<android.app.Activity> host = steppedAside;
+        if (host != null)
+            host.accept(this);
+        return true;
+    }
+
     /** Closes the window when it is on a display the host app does not allow. Returns false then. */
     private boolean onAllowedDisplay() {
         Display d = getDisplay();
@@ -1066,6 +1088,8 @@ public class MainActivity extends AppCompatActivity {
 
         lastServerHeartbeat = lastServerWatchdogRun = SystemClock.uptimeMillis();
         handler.postDelayed(serverWatchdog, SERVER_WATCHDOG_INTERVAL_MS);
+        // Brought forward on a display it is not meant for (the system moved it there, or the user opened it there)
+        handler.post(this::stepAsideIfHidden);
     }
 
     private void checkServerHeartbeat() {
@@ -1262,7 +1286,7 @@ public class MainActivity extends AppCompatActivity {
     public void onConfigurationChanged(@NonNull Configuration newConfig) {
         super.onConfigurationChanged(newConfig);
         // Moving to another display comes here, the window handles that change itself
-        if (redirected || !onAllowedDisplay())
+        if (redirected || !onAllowedDisplay() || stepAsideIfHidden())
             return;
 
         if (newConfig.orientation != orientation)
@@ -1438,6 +1462,8 @@ public class MainActivity extends AppCompatActivity {
 
     @Override
     public void onBackPressed() {
+        // Back is X's own key on the desktop's display; where the window is not meant to be, it is the way out
+        stepAsideIfHidden();
     }
 
     private static float getSystemDimenFloat(String name, float fallback) {

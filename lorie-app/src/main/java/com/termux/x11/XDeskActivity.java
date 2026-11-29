@@ -1713,6 +1713,15 @@ public class XDeskActivity extends Activity {
         CarActivity.setListener(this::carChanged);
         final Context app = getApplicationContext();
         MainActivity.displayAllowed = id -> TargetDisplay.allowsDesktop(app, id);
+        // XDesk never shows the desktop on the phone: the system puts it there when its display goes (issue #7). It
+        // steps behind at once, still connected, and XDesk comes forward; placeX11 takes it back to a display later.
+        // Started from the desktop window, which is in front, so no background-start rule stands in the way
+        MainActivity.displayShown = id -> id != Display.DEFAULT_DISPLAY;
+        MainActivity.steppedAside = a -> {
+            Intent self = new Intent(a, XDeskActivity.class);
+            self.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_REORDER_TO_FRONT);
+            try { a.startActivity(self); } catch (RuntimeException ignored) { }
+        };
         inputs.registerInputDeviceListener(deviceListener, ui);
         tryStart();
         ensureDashboard();
