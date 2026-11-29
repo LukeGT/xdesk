@@ -84,6 +84,8 @@ final class XdesxTaskWatch {
     private synchronized void checkEmpty() {
         if (listener==null) return;
         for (int display:windows.keySet()) try {
+            // Display removal and task-removal callbacks can arrive in either order.
+            if (display==nativeWindow && DensityOverride.uniqueId(nativeDisplay)==null) continue;
             List<?> tasks=(List<?>)atm.getClass().getMethod("getAllRootTaskInfosOnDisplay",int.class).invoke(atm, display == nativeWindow ? nativeDisplay : display);
             if (display == nativeWindow) {
                 boolean present = false;

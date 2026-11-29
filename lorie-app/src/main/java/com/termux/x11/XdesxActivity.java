@@ -164,6 +164,10 @@ public final class XdesxActivity extends Activity implements DisplayManager.Disp
                     w.cancelInitialFullscreen();
                     error(getString(com.termux.x11.app.R.string.xu_switch_task,w.label()));
                 }
+                if (displays.getDisplay(target)==null && external==target) {
+                    onDisplayRemoved(target);
+                    return;
+                }
                 refreshPhoneControls();
                 if (moved) {
                     closeToolbar();
@@ -474,8 +478,9 @@ public final class XdesxActivity extends Activity implements DisplayManager.Disp
             }
         } catch (RuntimeException | RemoteException e) {
             error(e.toString());
-            if (phoneDisplay>=0) endDesktop();
-            else {phoneMode=false; sizePhoneScreen(); phoneViewport.setVisibility(View.GONE); place();}
+            // A lost Surface is replaceable. Keep the X server and its clients alive.
+            hidePhoneDesktop(false);
+            place();
         }
     }
     private int phoneScrollDisplay=Display.INVALID_DISPLAY;
@@ -726,6 +731,10 @@ public final class XdesxActivity extends Activity implements DisplayManager.Disp
             public void captureChanged(boolean has) { if(!has) { mouse.releaseMouse(); mouse.postDelayed(XdesxActivity.this::capture,200); } }
             public Object target() { XdesxWindow w=phoneInputTarget(); return w==null?input:w; }
             public boolean latched() { return false; }
+            public boolean phoneEditor() {
+                XdesxWindow target=phoneInputTarget();
+                return !gamePassthrough && (target==null || target.mac());
+            }
             public boolean physicalKey(KeyEvent e) { return routePhoneKey(e); }
         });
         layout.addView(mouse,new android.widget.FrameLayout.LayoutParams(1,1));
@@ -947,9 +956,10 @@ public final class XdesxActivity extends Activity implements DisplayManager.Disp
             if (fullWindow!=null) {toggleWindow(fullWindow);return;}
             if (phoneDisplay>=0 && wired!=null) {
                 MainActivity host=MainActivity.getInstance("");
-                if (host==null || injector==null) return;
+                if (injector==null) return;
                 try {
-                    if (!injector.movePhoneDesktop(phoneDisplay,wired.getDisplayId(),host.getTaskId())) {
+                    if (host!=null && !host.isFinishing() && !host.isDestroyed() && host.getDisplay()!=null &&
+                            host.getDisplay().getDisplayId()==phoneDisplay && !injector.movePhoneDesktop(phoneDisplay,wired.getDisplayId(),host.getTaskId())) {
                         Log.w("XDesX","Could not move phone desktop to "+wired.getDisplayId());
                         return;
                     }
@@ -988,11 +998,14 @@ public final class XdesxActivity extends Activity implements DisplayManager.Disp
         startActivity(new Intent(this,MainActivity.class).putExtra("xdesx_quiet",true).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK|Intent.FLAG_ACTIVITY_NO_ANIMATION),opts.toBundle());
         mouse.postDelayed(() -> {
             if(isDestroyed() || isFinishing() || external!=d.getDisplayId()) return;
-            ActivityOptions phone=ActivityOptions.makeBasic();
-            phone.setLaunchDisplayId(Display.DEFAULT_DISPLAY);
-            startActivity(new Intent(this,XdesxActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK|Intent.FLAG_ACTIVITY_REORDER_TO_FRONT),phone.toBundle());
+            showPhoneController();
             capture();
         },400);
+    }
+    private void showPhoneController() {
+        ActivityOptions phone=ActivityOptions.makeBasic();
+        phone.setLaunchDisplayId(Display.DEFAULT_DISPLAY);
+        startActivity(new Intent(this,XdesxActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK|Intent.FLAG_ACTIVITY_REORDER_TO_FRONT),phone.toBundle());
     }
     private void hidePhoneDesktop(boolean moved) {
         leavePhoneRequested=false;
@@ -1292,7 +1305,37 @@ public final class XdesxActivity extends Activity implements DisplayManager.Disp
             try{if(injector!=null)injector.routeXdesxDesktop(-1);}catch(RemoteException e){Log.w("XDesX","release cast route",e);}
             if(mouse.hasPointerCapture())mouse.releasePointerCapture();
             syncDesktopKeys();refreshPhoneControls();place();
-        }else if(external==id)endDesktop();
+        } else if (external==id && !isFinishing() && !isDestroyed()) {
+            if (switching) return; // The transition callback rechecks its captured output.
+            if (fullWindow!=null) {
+                fullWindow.outputRemoved(id);
+                fullWindow=null;
+            }
+            releasePhoneKeys(-1);
+            if (functionKeys!=null) functionKeys.release();
+            closeToolbar();
+            gamePassthrough=false;
+            external=Display.INVALID_DISPLAY;
+            ((XdesxApp)getApplication()).activeDesktopDisplay=external;
+            desktopNative=false;
+            MainActivity.xdesxHardwareCursor(false);
+            if (injector!=null) try {injector.routeXdesxDesktop(-1);}
+            catch(RemoteException e){Log.w("XDesX","release detached HDMI input",e);}
+            syncDesktopKeys();
+            refreshPhoneControls();
+            if (output()!=null) place();
+            else if (id!=phoneDisplay) {
+                if (!phoneResumed) showPhoneController();
+                startPhoneDesktop();
+            }
+            else {
+                phoneDisplay=Display.INVALID_DISPLAY;
+                ((XdesxApp)getApplication()).phoneDesktopId=phoneDisplay;
+                phoneMode=false;
+                phoneViewport.setVisibility(View.GONE);
+                startPhoneDesktop();
+            }
+        }
     }
     private void error(String s) {
         Log.e("XDesX",s);
@@ -1471,18 +1514,25 @@ public final class XdesxActivity extends Activity implements DisplayManager.Disp
         getWindow().getInsetsController().hide(WindowInsets.Type.ime());
     }
     private void showPhoneKeyboard() {
+        if (switching || gamePassthrough || external<0) return;
+        if (phoneImeVisible) {
+            getWindow().getInsetsController().hide(WindowInsets.Type.ime());
+            if (injector!=null) try {injector.xdesxRestorePhoneIme();}
+            catch(RemoteException e){Log.w("XDesX","restore input method route",e);}
+            return;
+        }
         XdesxWindow target=phoneInputTarget();
         if (target!=null && !target.mac() && injector!=null) {
             try {
                 int mode=injector.xdesxTogglePhoneIme(target.displayId());
-                if (mode>=0) {
-                    Toast.makeText(this,mode==1?com.termux.x11.app.R.string.xu_ime_phone_target:
-                            com.termux.x11.app.R.string.xu_ime_external_target,Toast.LENGTH_LONG).show();
-                    return;
-                }
+                if (mode>=0) return;
             } catch (RemoteException e) { Log.w("XDesX","place phone keyboard",e); }
+            // The Android editor owns composition. Do not bind its password or composing
+            // text to the controller if the editor disappeared during a window switch.
+            return;
         }
         mouse.requestFocus();
+        getSystemService(android.view.inputmethod.InputMethodManager.class).restartInput(mouse);
         getWindow().getInsetsController().show(WindowInsets.Type.ime());
     }
     private void endDesktop() {

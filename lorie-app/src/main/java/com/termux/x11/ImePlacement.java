@@ -43,10 +43,6 @@ final class ImePlacement {
         return apply(display, phone ? 1 : LOCAL);
     }
 
-    synchronized boolean windowKeyboard(int display, boolean hardware) {
-        return apply(display, hardware ? LOCAL : 2); // DISPLAY_IME_POLICY_HIDE until the phone keyboard is requested
-    }
-
     private boolean apply(int display, int desired) {
         if (display <= android.view.Display.DEFAULT_DISPLAY) return false;
         try {

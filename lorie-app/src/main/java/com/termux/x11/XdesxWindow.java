@@ -115,6 +115,17 @@ final class XdesxWindow {
             }
         }
     }
+    synchronized void outputRemoved(int removed) {
+        if (!nativeFullscreen) return;
+        boolean restored=false;
+        try { restored=injector.recoverDetachedFullscreen(display,removed); }
+        catch (RemoteException e) { Log.w("XDesX","return detached fullscreen task",e); }
+        nativeFullscreen=false;
+        restoreDensity();
+        if (restored) showReturnWindow();
+        else stop(); // The system may have destroyed the fullscreen task with its display.
+        syncHost();
+    }
     private synchronized void restoreDensity() {
         if (densityTarget>0) {
             HdmiScale.restore(context,injector,densityTarget);

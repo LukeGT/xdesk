@@ -19,6 +19,7 @@ final class KeyInputView extends View {
         Object target();
         /** One of XDesk's modifier buttons is latched. */
         boolean latched();
+        default boolean phoneEditor() { return true; }
         /** A physical keyboard's key the input method handed back through its connection. True when taken. */
         boolean physicalKey(android.view.KeyEvent e);
     }
@@ -132,7 +133,7 @@ final class KeyInputView extends View {
     }
 
     @Override public boolean onCheckIsTextEditor() {
-        return true;
+        return sink.phoneEditor();
     }
 
     /**
@@ -140,7 +141,7 @@ final class KeyInputView extends View {
      * so composing stays on the phone and corrections become backspaces and retyping on the target.
      */
     @Override public InputConnection onCreateInputConnection(EditorInfo o) {
-        return bridge.create(o);
+        return sink.phoneEditor() ? bridge.create(o) : null;
     }
 
     TextBridge bridge() {

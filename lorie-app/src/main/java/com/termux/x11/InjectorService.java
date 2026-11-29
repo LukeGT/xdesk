@@ -907,9 +907,8 @@ public class InjectorService extends IInjector.Stub {
                     || vd.getDisplay().getName().endsWith("/"+XdesxMacActivity.class.getName())) return -1;
             if (xdesxNativeDisplay >= 0 ? xdesxFullscreenWindow != window : xdesxEditor != window) return -1;
             int target = xdesxNativeDisplay >= 0 ? xdesxNativeDisplay : window;
-            if (phoneImeDisplay == target && !(receiverDesktop && !ImePlacement.hasPhysicalKeyboard()))
-                return restorePhoneIme() ? 0 : -1;
-            if (!restorePhoneIme() || !imes.target(target,true)) return -1;
+            if (phoneImeDisplay!=target && !restorePhoneIme()) return -1;
+            if (!imes.target(target,true)) return -1;
             phoneImeDisplay = target;
             post(() -> {
                 synchronized (appDisplays) {
@@ -922,8 +921,7 @@ public class InjectorService extends IInjector.Stub {
 
     private boolean restorePhoneIme() {
         if (phoneImeDisplay < 0) return true;
-        boolean restored=phoneImeDisplay==xdesxNativeDisplay ? imes.target(phoneImeDisplay,false) :
-                setWindowKeyboard(phoneImeDisplay,ImePlacement.hasPhysicalKeyboard());
+        boolean restored=setWindowKeyboard(phoneImeDisplay,ImePlacement.hasPhysicalKeyboard());
         if (!restored) return false;
         phoneImeDisplay = -1;
         return true;
@@ -1042,33 +1040,36 @@ public class InjectorService extends IInjector.Stub {
         }
     }
 
-    private boolean receiverDesktop;
-
-    private boolean setWindowKeyboard(int display, boolean hardware) {
-        if (receiverDesktop && !hardware) return imes.target(display, true);
-        return imes.windowKeyboard(display, hardware);
+    @Override public boolean recoverDetachedFullscreen(int window,int removed) {
+        synchronized(appDisplays) {
+            if (window!=xdesxFullscreenWindow || removed!=xdesxNativeDisplay || window<=0 ||
+                    DensityOverride.uniqueId(removed)!=null || !appDisplays.containsKey(window)) return false;
+            // Android may have moved this exact task onto the phone before notifying us.
+            int task=ownedFullscreenTask;
+            boolean restored=ownedFullscreenUser>=0 && (TaskMover.taskUser(task,window)==ownedFullscreenUser ||
+                    (TaskMover.taskUser(task,0)==ownedFullscreenUser &&
+                     TaskMover.moveWindowTask(0,window,ownedFullscreenPackage,task)==task));
+            if (restored && hdmiLaunch!=null) returnedHdmiLaunches.put(window,hdmiLaunch);
+            xdesxTasks.fullscreen(window,-1,-1,null);
+            leaveXdesxFullscreen();
+            return restored;
+        }
     }
 
-    private void setReceiverDesktop(boolean enabled) {
-        if (receiverDesktop == enabled) return;
-        restorePhoneIme();
-        receiverDesktop = enabled;
-        refreshWindowKeyboard();
+    private boolean setWindowKeyboard(int display, boolean hardware) {
+        // Keep the app as the actual IME editor, including composition and password fields.
+        // FALLBACK draws its keyboard on the phone; LOCAL anchors hardware IME candidates.
+        return imes.target(display, !hardware);
     }
 
     @Override public boolean routeXdesxReceiver(int id) {
-        return routeDesktop(id, true);
+        return routeXdesxDesktop(id);
     }
 
     @Override public boolean routeXdesxDesktop(int id) {
-        return routeDesktop(id, false);
-    }
-
-    private boolean routeDesktop(int id, boolean receiver) {
         synchronized(appDisplays) {
             if(sessionOver || xdesxFullscreenWindow>=0) return false;
             if(desktopDevices!=null && desktopTarget!=id) closeDesktopRoute();
-            setReceiverDesktop(receiver && id > 0);
             if(id<=0) return false;
             if(desktopDevices!=null) return true;
             try {
@@ -1130,7 +1131,7 @@ public class InjectorService extends IInjector.Stub {
         if(desktopDevices!=null) desktopDevices.close();
         desktopIme.restoreAll();
         desktopDevices=null;desktopTarget=-1;
-        setReceiverDesktop(false);
+
     }
     private volatile boolean padPointerVisible;
     // The watcher and its owner are scoped to one move of one Chrome task onto HDMI.
@@ -1368,7 +1369,7 @@ public class InjectorService extends IInjector.Stub {
                 ownedFullscreenPackage=pkg;
                 xdesxTasks.fullscreen(window, external, moved,direct);
                 boolean nativeDevices = fullscreenDevices != null || desktopDevices!=null;
-                if (!pkg.equals(ownPackage)) imes.place(external, true);
+                if (!pkg.equals(ownPackage)) setWindowKeyboard(external,ImePlacement.hasPhysicalKeyboard());
                 post(() -> {
                     injector.setDisplay(external,width,height);
                     injector.moveTo(.5f,.5f);
@@ -1462,6 +1463,8 @@ public class InjectorService extends IInjector.Stub {
         post(() -> {
             synchronized (appDisplays) {
                 boolean hardware=ImePlacement.hasPhysicalKeyboard();
+                if (xdesxNativeDisplay>0 && xdesxNativeDisplay!=phoneImeDisplay && ownedFullscreenPackage!=null
+                        && !ownedFullscreenPackage.equals(ownPackage)) setWindowKeyboard(xdesxNativeDisplay,hardware);
                 for (InputInjector target:windowInputs.values()) target.refreshKeyboardLayout();
                 for (VirtualDisplay vd:appDisplays.values()) {
                     android.view.Display display=vd.getDisplay();
