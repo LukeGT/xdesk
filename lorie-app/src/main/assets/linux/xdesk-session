@@ -98,6 +98,26 @@ fi
 mkdir -p "$XDG_RUNTIME_DIR" && chmod 700 "$XDG_RUNTIME_DIR"
 cd "$HOME" 2>/dev/null
 
+# Keep one GTK sidebar entry for the Burrow binding; preserve other user bookmarks.
+bookmarks="${XDG_CONFIG_HOME:-$HOME/.config}/gtk-3.0/bookmarks"
+phone_uri=file:///mnt/phone
+case "${LC_ALL:-${LC_MESSAGES:-$LANG}}" in
+    zh_TW*|zh_HK*|zh_Hant*) phone_label='手機儲存空間' ;;
+    zh*) phone_label='手机存储' ;;
+    *) phone_label='Phone storage' ;;
+esac
+if [ "${XDESK_PHONE_STORAGE:-0}" = 1 ]; then
+    mkdir -p "${bookmarks%/*}"
+    grep -Eq '^file:///mnt/phone( |$)' "$bookmarks" 2>/dev/null ||
+        printf '%s %s\n' "$phone_uri" "$phone_label" >> "$bookmarks"
+elif [ -f "$bookmarks" ] && grep -Eq '^file:///mnt/phone (Phone storage|手机存储|手機儲存空間)$' "$bookmarks"; then
+    if clean=$(mktemp "${bookmarks}.XXXXXX"); then
+        sed -E '\@^file:///mnt/phone (Phone storage|手机存储|手機儲存空間)$@d' "$bookmarks" > "$clean" &&
+            mv "$clean" "$bookmarks"
+        rm -f "$clean"
+    fi
+fi
+
 # Its socket at a fixed place, for every client through PULSE_SERVER: one place for the desktop's programs and for those
 # run as root (sudo), whose runtime directories differ
 export PULSE_SERVER=unix:/tmp/xdesk-pulse

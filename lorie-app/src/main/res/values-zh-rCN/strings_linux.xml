@@ -86,4 +86,9 @@
     <string name="xd_bl_ssh_add">添加</string>
     <string name="xd_bl_ssh_bad_key">这不是一行公钥（支持 ssh-ed25519、ssh-rsa、ecdsa 和安全密钥）</string>
     <string name="xd_bl_ssh_failed">SSH 没能启动</string>
+    <string name="xd_phone_storage_title">手机存储</string>
+    <string name="xd_phone_storage_note">让 Ubuntu 里的程序和 SSH 读写、删除手机上的公共文件（在 /mnt/phone）。开关后重启 Ubuntu 和 SSH 才生效。</string>
+    <string name="xd_phone_storage_unavailable">请到安卓设置里打开“所有文件访问权限”。</string>
+    <string name="xd_phone_storage_on">已开启</string>
+    <string name="xd_phone_storage_off">未开启</string>
 </resources>
