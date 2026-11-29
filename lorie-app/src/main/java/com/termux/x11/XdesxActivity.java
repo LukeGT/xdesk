@@ -400,6 +400,30 @@ public final class XdesxActivity extends Activity implements DisplayManager.Disp
     private PhoneDesktopViewport phoneViewport;
     private boolean phoneMode, leavePhoneRequested;
     private int phoneDisplay = -1;
+    private int returnedViewerTask = -1;
+    private final java.util.function.IntPredicate returnViewer = this::returnViewerToPhoneDesktop;
+
+    private boolean returnViewerToPhoneDesktop(int task) {
+        if (isFinishing() || isDestroyed() || task<0 || injector==null || displays==null || output()!=null ||
+                switching || fullWindow!=null || leavePhoneRequested || casting()) return false;
+        if (!phoneMode && (external<=0 || displays.getDisplay(external)!=null)) return false;
+        if (returnedViewerTask==task && displays.getDisplay(phoneDisplay)!=null) return true;
+        try {
+            if (phoneDisplay<0) {
+                // The controller's SurfaceView can still be behind the reparented HDMI task.
+                // Move the viewer first; phoneSurface attaches the real surface and dimensions.
+                android.graphics.Rect bounds=getWindowManager().getCurrentWindowMetrics().getBounds();
+                phoneDisplay=injector.createVirtualDisplay(AppDisplay.PHONE_DESKTOP,bounds.width(),
+                        bounds.width()>bounds.height()?bounds.height():Math.max(1,bounds.height()/2),160,null,0);
+                ((XdesxApp)getApplication()).phoneDesktopId=phoneDisplay;
+            }
+            if (!injector.movePhoneDesktop(Display.DEFAULT_DISPLAY,phoneDisplay,task)) return false;
+            returnedViewerTask=task;
+            Log.i("XDesX","returned HDMI viewer task "+task+" to phone desktop "+phoneDisplay);
+            return true;
+        } catch(RemoteException | RuntimeException e){Log.w("XDesX","return displaced viewer",e);return false;}
+    }
+
     private boolean screenPressed;
     private int lastPhoneRotation=-1;
     private void startPhoneDesktop() {
@@ -991,6 +1015,7 @@ public final class XdesxActivity extends Activity implements DisplayManager.Disp
         armPhoneTimeout();
         routeDesktop();
         Context app=getApplicationContext();
+        MainActivity.returnDesktopViewer=returnViewer;
         MainActivity.displayAllowed=id -> id==WirelessDisplay.displayId() || id==((XdesxApp)app).phoneDesktopId || TargetDisplay.allowsDesktop(app,id);
         settingsHandler.removeCallbacks(revertRotation);
         attachRotation();
@@ -1002,7 +1027,11 @@ public final class XdesxActivity extends Activity implements DisplayManager.Disp
         prefs.additionalKbdVisible.put(false);
         ActivityOptions opts=ActivityOptions.makeBasic();
         opts.setLaunchDisplayId(external);
-        startActivity(new Intent(this,MainActivity.class).putExtra("xdesx_quiet",true).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK|Intent.FLAG_ACTIVITY_NO_ANIMATION),opts.toBundle());
+        MainActivity currentHost=MainActivity.getInstance("");
+        boolean reused=phoneMode && returnedViewerTask>=0 && currentHost!=null &&
+                currentHost.getTaskId()==returnedViewerTask && !currentHost.isFinishing() && !currentHost.isDestroyed();
+        if (!reused) startActivity(new Intent(this,MainActivity.class).putExtra("xdesx_quiet",true)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK|Intent.FLAG_ACTIVITY_NO_ANIMATION),opts.toBundle());
         mouse.postDelayed(() -> {
             if(isDestroyed() || isFinishing() || external!=d.getDisplayId()) return;
             if (!phoneResumed || !hasWindowFocus()) showPhoneController();
@@ -1016,6 +1045,7 @@ public final class XdesxActivity extends Activity implements DisplayManager.Disp
                 |Intent.FLAG_ACTIVITY_REORDER_TO_FRONT|Intent.FLAG_ACTIVITY_NO_ANIMATION),phone.toBundle());
     }
     private void hidePhoneDesktop(boolean moved) {
+        returnedViewerTask=-1;
         leavePhoneRequested=false;
         phoneViewport.reset();
         releasePhoneKeys(-1);
@@ -1336,7 +1366,7 @@ public final class XdesxActivity extends Activity implements DisplayManager.Disp
                 startPhoneDesktop();
                 // RESUMED does not imply that our controller is the top task on display 0.
                 // Raise it so its SurfaceView can attach even when the outgoing viewer was on top.
-                showPhoneController();
+                if (returnedViewerTask<0 || !phoneResumed) showPhoneController();
             }
             else {
                 phoneDisplay=Display.INVALID_DISPLAY;
@@ -1560,6 +1590,7 @@ public final class XdesxActivity extends Activity implements DisplayManager.Disp
     }
     @Override protected void onResume(){super.onResume();phoneResumed=true;armPhoneTimeout();if(notifications!=null)notifications.refresh();}
     @Override protected void onDestroy() {
+        if (MainActivity.returnDesktopViewer==returnViewer) MainActivity.returnDesktopViewer=null;
         ((XdesxApp)getApplication()).editorHostDisplay(-1);
         ((XdesxApp)getApplication()).observeDesktop(null);
         settingsHandler.removeCallbacks(revertRotation);

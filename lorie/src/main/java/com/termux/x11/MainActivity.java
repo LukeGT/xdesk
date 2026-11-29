@@ -201,6 +201,7 @@ public class MainActivity extends AppCompatActivity {
      * cannot embed it on a display of its own and read the desktop. Null allows every display.
      */
     public static IntPredicate displayAllowed;
+    public static IntPredicate returnDesktopViewer;
 
     /** Closes the window when it is on a display the host app does not allow. Returns false then. */
     private boolean onAllowedDisplay() {
@@ -210,6 +211,8 @@ public class MainActivity extends AppCompatActivity {
         // Android may reparent this viewer to display 0 before the HDMI removal callback.
         boolean misplacedViewer = getIntent().getBooleanExtra("xdesx_quiet", false)
                 && d != null && d.getDisplayId() == Display.DEFAULT_DISPLAY;
+        if (misplacedViewer && returnDesktopViewer != null && returnDesktopViewer.test(getTaskId()))
+            return true;
         if (!misplacedViewer && (allowed == null || (d != null && allowed.test(d.getDisplayId()))))
             return true;
         Log.w("MainActivity", "closing, not allowed on display " + (d != null ? d.getDisplayId() : "null"));
