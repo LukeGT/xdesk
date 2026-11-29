@@ -210,13 +210,36 @@ public class MainActivity extends AppCompatActivity {
     public static IntPredicate displayShown;
     public static java.util.function.Consumer<android.app.Activity> steppedAside;
 
-    /** Moves the task behind when the window is on a display it is not meant to be seen on. Returns true then. */
-    private boolean stepAsideIfHidden() {
-        Display d = getDisplay();
+    /** Whether the window is resumed: a stopped one being moved between displays still reads its old display. */
+    private boolean resumedHere;
+    /** A move between displays settles for this long before the window judges where it is (issue #7). */
+    private static final long STEP_ASIDE_SETTLE_MS = 300;
+    private final Runnable stepAsideCheck = this::stepAsideIfHidden;
+
+    private void stepAsideLater() {
+        handler.removeCallbacks(stepAsideCheck);
+        handler.postDelayed(stepAsideCheck, STEP_ASIDE_SETTLE_MS);
+    }
+
+    /** Whether the window is on a display the host does not show it on, by the activity and by its window alike. */
+    private boolean onHiddenDisplay() {
         IntPredicate shown = displayShown;
-        if (redirected || isFinishing() || shown == null || d == null || shown.test(d.getDisplayId()))
+        Display d = getDisplay();
+        if (shown == null || d == null || shown.test(d.getDisplayId()))
             return false;
-        Log.i("MainActivity", "stepping aside, not shown on display " + d.getDisplayId());
+        Display w = getWindow() != null ? getWindow().getDecorView().getDisplay() : null;
+        return w == null || !shown.test(w.getDisplayId());
+    }
+
+    /**
+     * Moves the task behind when the resumed window is on a display it is not meant to be seen on. Returns true then.
+     * Only a resumed window judges: on the way back to a display the stopped window still reads the phone's, and stepping
+     * aside there sent the window behind on the display it had just reached, with the host following it (issue #7).
+     */
+    private boolean stepAsideIfHidden() {
+        if (redirected || isFinishing() || !resumedHere || !onHiddenDisplay())
+            return false;
+        Log.i("MainActivity", "stepping aside, not shown on display " + getDisplay().getDisplayId());
         moveTaskToBack(true);
         java.util.function.Consumer<android.app.Activity> host = steppedAside;
         if (host != null)
@@ -1089,7 +1112,8 @@ public class MainActivity extends AppCompatActivity {
         lastServerHeartbeat = lastServerWatchdogRun = SystemClock.uptimeMillis();
         handler.postDelayed(serverWatchdog, SERVER_WATCHDOG_INTERVAL_MS);
         // Brought forward on a display it is not meant for (the system moved it there, or the user opened it there)
-        handler.post(this::stepAsideIfHidden);
+        resumedHere = true;
+        stepAsideLater();
     }
 
     private void checkServerHeartbeat() {
@@ -1110,6 +1134,8 @@ public class MainActivity extends AppCompatActivity {
 
     @Override
     public void onPause() {
+        resumedHere = false;
+        handler.removeCallbacks(stepAsideCheck);
         if (redirected) {
             super.onPause();
             return;
@@ -1286,8 +1312,11 @@ public class MainActivity extends AppCompatActivity {
     public void onConfigurationChanged(@NonNull Configuration newConfig) {
         super.onConfigurationChanged(newConfig);
         // Moving to another display comes here, the window handles that change itself
-        if (redirected || !onAllowedDisplay() || stepAsideIfHidden())
+        if (redirected || !onAllowedDisplay())
             return;
+        // Moved without a relaunch: judged once the move has settled
+        if (resumedHere)
+            stepAsideLater();
 
         if (newConfig.orientation != orientation)
             getLorieView().setKeyboardVisible(false);
