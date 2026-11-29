@@ -119,6 +119,7 @@ with zipfile.ZipFile(assets/"runtime.zip","w",zipfile.ZIP_DEFLATED) as z:
         "Rootshell VNC — Rootshell LLC / Kit Knox · Sill — Noah Saffer · Sall — n2ray",
         "Burrow · Ubuntu / Debian · Mesa (Freedreno, Turnip, Zink) · lfdevs · termux-va · PulseAudio · OpenSSH · XTerm · Mousepad",
         "Source Han Sans — Adobe · Noto · DejaVu",
+        "Android / JVM\n" + os.environ.get("XDESX_ANDROID_LIBRARIES","AndroidX · Kotlin · kotlinx.coroutines"),
         "X.Org / X11\n" + " · ".join(xorg),
         "Termux / Bionic\n" + " · ".join(sorted(selected)),
     ]

@@ -42,7 +42,7 @@
     <string name="xu_the_image_could_not_be_saved">The image could not be saved.</string>
     <string name="xu_the_mac_sharing_window_is_already_open">The Mac sharing window is already open.</string>
     <string name="xu_wallpaper">Wallpaper · </string>
-    <string name="xu_window_limit">Window limit reached (%1$d). Close a window or change the limit in Settings.</string>
+    <string name="xu_window_limit">Android window limit reached (%1$d). Close an Android window or change the limit in Settings.</string>
     <string name="xu_wireless_pairing_failed">Wireless pairing failed: </string>
     <string name="xu_application">Application</string>
     <string name="xu_guest_busy">Linux is still closing. Try again in a moment.</string>

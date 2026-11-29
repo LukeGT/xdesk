@@ -110,6 +110,13 @@ androidComponents {
 
 // All standalone APKs contain the Bionic runtime, including builds made outside CI.
 def nativeDesktop = tasks.register('packageXdesxRuntime', Exec) {
+    def androidLibraries = providers.provider {
+        configurations.standaloneReleaseRuntimeClasspath.incoming.resolutionResult.allComponents
+            .collect { it.id }.findAll { it instanceof org.gradle.api.artifacts.component.ModuleComponentIdentifier }
+            .collect { it.displayName }.sort().join(' · ')
+    }
+    inputs.property('androidLibraries', androidLibraries)
+    doFirst { environment 'XDESX_ANDROID_LIBRARIES', androidLibraries.get() }
     inputs.files(rootProject.file('tools/xdesx/package-runtime.py'), rootProject.file('tools/xdesx/packages.lock.json'), rootProject.file('tools/xdesx/vte-anchor.c'),
         file('src/main/assets/xdesx/panel-anchor.h'),
         file('src/main/assets/xdesx/client.c'), file('src/main/assets/xdesx/panel.c'), file('src/main/assets/xdesx/xdesx.desktop'))
