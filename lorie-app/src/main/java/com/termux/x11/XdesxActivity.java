@@ -1190,19 +1190,8 @@ public final class XdesxActivity extends Activity implements DisplayManager.Disp
         } catch(IOException | IllegalArgumentException e){Log.w("XDesX","cursor image",e);}
     }
     private void setAppearance(int value) {
-        SharedPreferences prefs=getSharedPreferences("xdesx-panel",MODE_PRIVATE);
-        String previous=prefs.getString("previous-system-night",null);
-        if(injector!=null) try {
-            String current=injector.desktopNightMode("read");
-            if(value!=0 && current!=null) {
-                if(previous==null)prefs.edit().putString("previous-system-night",current).apply();
-                injector.desktopNightMode(value==2?"yes":"no");
-            } else if(value==0 && previous!=null) {
-                String last=panel.appearance==2?"yes":"no";
-                if(!last.equals(current) || injector.desktopNightMode(previous)!=null)
-                    prefs.edit().remove("previous-system-night").apply();
-            }
-        } catch(RemoteException e){Log.w("XDesX","system appearance",e);}
+        // uiMode belongs to the phone. Only apply the selected palette to our own surfaces.
+        if (value<0 || value>2) return;
         panel.appearance=value;
         panel.saveOptions();
         Style.applyAppearance(this, panel.isDark());
@@ -1402,6 +1391,16 @@ public final class XdesxActivity extends Activity implements DisplayManager.Disp
         return null;
     }
 
+    private int androidWindowCount() {
+        int count=0;
+        for (XdesxWindow window:windows.values()) if (!window.mac()) count++;
+        return count;
+    }
+
+    private boolean androidLimitReached() {
+        return panel.limit>0 && androidWindowCount()>=panel.limit;
+    }
+
     private boolean openNotification(android.service.notification.StatusBarNotification notification) {
         android.app.PendingIntent intent=notification.getNotification().contentIntent;
         String pkg=notification.getPackageName();
@@ -1411,7 +1410,7 @@ public final class XdesxActivity extends Activity implements DisplayManager.Disp
             error(getString(com.termux.x11.app.R.string.xu_notification_open_failed));
             return false;
         }
-        if (notificationWindow(pkg,user)==null && windows.size()>=panel.limit) {
+        if (notificationWindow(pkg,user)==null && androidLimitReached()) {
             error(getString(com.termux.x11.app.R.string.xu_window_limit,panel.limit));
             return false;
         }
@@ -1460,7 +1459,6 @@ public final class XdesxActivity extends Activity implements DisplayManager.Disp
             } else error("X server or shell input service unavailable");
             return;
         }
-        if (windows.size()>=panel.limit) { error(getString(com.termux.x11.app.R.string.xu_window_limit,panel.limit)); return; }
         XdesxWindow w = new XdesxWindow(getApplicationContext(),MainActivity.verifiedServer,injector,key,app,
             () -> runOnUiThread(() -> {
                 XdesxWindow requested=windows.get(key);
@@ -1473,11 +1471,12 @@ public final class XdesxActivity extends Activity implements DisplayManager.Disp
                     fullWindow=null;
                     closeToolbar(); refreshPhoneControls(); syncDesktopKeys(); capture();
                 }
-                panel.opened=windows.size(); panel.publish();
+                panel.opened=androidWindowCount(); panel.publish();
             }));
+        if (!w.mac() && androidLimitReached()) { error(getString(com.termux.x11.app.R.string.xu_window_limit,panel.limit)); return; }
         w.density(Math.round(160*panel.scale/100f));
         windows.put(key,w);
-        panel.opened=windows.size(); panel.publish();
+        panel.opened=androidWindowCount(); panel.publish();
         w.start();
     }
     private boolean routeUncapturedMouse(MotionEvent e) {

@@ -280,7 +280,7 @@ static void update_setting_values(Panel *p) {
     update_option(p->stack,NULL);
     gchar *text=g_strdup_printf(T("桌面当前渲染尺寸   %d × %d"),wnck_screen_get_width(p->screen),wnck_screen_get_height(p->screen));
     gtk_label_set_text(GTK_LABEL(p->resolution_label),text);g_free(text);
-    text=g_strdup_printf(T("已打开 %d 个应用窗口"),p->opened);
+    text=g_strdup_printf(T("已打开 %d 个安卓应用窗口"),p->opened);
     gtk_label_set_text(GTK_LABEL(p->count_label),text);g_free(text);
 }
 static void confirm_linux(GtkButton *button,Panel *p) {
@@ -323,8 +323,8 @@ static void settings_contents(Panel *p) {
     gtk_list_box_select_row(GTK_LIST_BOX(p->sidebar),GTK_LIST_BOX_ROW(gtk_list_box_get_row_at_index(GTK_LIST_BOX(p->sidebar),0)));
     p->resolution_label=gtk_label_new(NULL);
     gtk_box_pack_start(GTK_BOX(view),p->resolution_label,FALSE,FALSE,4);
-    const int scales[]={100,133,167,200},renders[]={100,75,50},speed[]={75,100,150},yesno[]={1,0},limits[]={2,3,4,6};
-    const char *sc[]={T("原生"),T("小"),T("中"),T("大")},*rs[]={T("原生"),"75%","50%"},*sp[]={T("慢"),T("标准"),T("快")},*yn[]={T("开"),T("关")},*ls[]={"2","3","4","6"};
+    const int scales[]={100,133,167,200},renders[]={100,75,50},speed[]={75,100,150},yesno[]={1,0},limits[]={2,3,4,6,0};
+    const char *sc[]={T("原生"),T("小"),T("中"),T("大")},*rs[]={T("原生"),"75%","50%"},*sp[]={T("慢"),T("标准"),T("快")},*yn[]={T("开"),T("关")},*ls[]={"2","3","4","6",T("不限")};
     setting_row(view,T("界面大小"),"scale",scales,sc,4,&p->scale);
     setting_row(view,T("渲染分辨率"),"render",renders,rs,3,&p->render);
     const int rotations[]={0,1,2,3};
@@ -338,6 +338,7 @@ static void settings_contents(Panel *p) {
     const char *langs[]={T("系统默认"),"English","简体中文","繁體中文"},*looks[]={T("跟随系统"),T("浅色"),T("深色")};
     setting_row(view,T("语言"),"lang",languages,langs,4,&p->language);
     setting_row(view,T("外观"),"appearance",appearances,looks,3,&p->appearance);
+    gtk_box_pack_start(GTK_BOX(view),notification_label(T("此设置用于 xdesx 桌面。安卓应用使用手机或应用内的主题。")),FALSE,FALSE,0);
     wallpaper_controls(settings_card(page(p,"wallpaper",T("桌面背景"))),p);
     view=page(p,"windows",T("桌面与窗口"));
     setting_row(view,T("记住窗口布局"),"remember",yesno,yn,2,&p->remember);
@@ -396,9 +397,19 @@ static void settings_contents(Panel *p) {
     view=page(p,"power",T("性能与电源"));
     p->count_label=gtk_label_new(NULL);
     gtk_box_pack_start(GTK_BOX(view),p->count_label,FALSE,FALSE,4);
-    setting_row(view,T("窗口上限"),"limit",limits,ls,4,&p->limit);
+    setting_row(view,T("安卓应用窗口上限"),"limit",limits,ls,5,&p->limit);
     view=settings_card(page(p,"about",T("关于与诊断")));
     gtk_box_pack_start(GTK_BOX(view),gtk_label_new("xdesx · xfwm4 4.20.0 · xfce4-panel 4.20"),FALSE,FALSE,2);
+    GtkWidget *credits=gtk_expander_new(T("开源项目致谢"));
+    gtk_box_pack_start(GTK_BOX(view),credits,FALSE,FALSE,4);
+    gchar *projects=NULL;
+    if(g_file_get_contents("share/xdesx/credits.txt",&projects,NULL,NULL)){
+        GtkWidget *label=notification_label(projects);
+        gtk_label_set_ellipsize(GTK_LABEL(label),PANGO_ELLIPSIZE_NONE);
+        gtk_label_set_selectable(GTK_LABEL(label),TRUE);
+        gtk_container_add(GTK_CONTAINER(credits),label);
+        g_free(projects);
+    }
     b=gtk_button_new_with_label(T("恢复外屏原生分辨率和 1× 界面"));
     g_object_set_data(G_OBJECT(b),"action","recover");g_signal_connect(b,"clicked",G_CALLBACK(selected),NULL);
     gtk_widget_set_halign(b,GTK_ALIGN_START);gtk_box_pack_start(GTK_BOX(view),b,FALSE,FALSE,0);

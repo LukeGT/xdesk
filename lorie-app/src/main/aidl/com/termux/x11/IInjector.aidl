@@ -131,7 +131,7 @@ interface IInjector {
     oneway void xdesxWindowText(int display, String text) = 71;
     int xdesxRequestPhoneIme(int window) = 72;
     void xdesxRestorePhoneIme() = 73;
-    String desktopNightMode(String mode) = 69;
+    // Transaction 69 retired: desktop appearance no longer writes global night mode.
     boolean selectDesktopIme(String id) = 74;
     oneway void refreshWindowKeyboard() = 75;
     int startXdesxFullscreen(int window, int external, String component, in Bitmap cursor, int hotspot, int width, int height) = 76;

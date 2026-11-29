@@ -111,6 +111,18 @@ with zipfile.ZipFile(assets/"runtime.zip","w",zipfile.ZIP_DEFLATED) as z:
                     "etc/xdg/xfce4/xfconf/xfce-perchannel-xml/xfwm4.xml","etc/xdg/xfce4/xfconf/xfce-perchannel-xml/xfce4-keyboard-shortcuts.xml","share/licenses/**/*","share/doc/*/copyright"]:
         for p in prefix.glob(pattern):
             if p.is_file(): z.writestr(str(p.relative_to(prefix)),p.read_bytes().replace(PREFIX,RELOCATED))
+    xorg = sorted(p.name for p in (ROOT/"lorie/src/main/cpp").iterdir() if (p/".git").exists())
+    credits = [
+        "XDesk · xdesx · Termux:X11 · Termux Packages · X.Org / glamor · Xfce",
+        "termux_on_dex — PietroCav501 · libinput · scrcpy — Genymobile",
+        "Android Open Source Project · AndroidX / Jetpack · Kotlin · AndroidSVG · Shizuku · libadb-android · LSPosed HiddenApiBypass",
+        "Rootshell VNC — Rootshell LLC / Kit Knox · Sill — Noah Saffer · Sall — n2ray",
+        "Burrow · Ubuntu / Debian · Mesa (Freedreno, Turnip, Zink) · lfdevs · termux-va · PulseAudio · OpenSSH · XTerm · Mousepad",
+        "Source Han Sans — Adobe · Noto · DejaVu",
+        "X.Org / X11\n" + " · ".join(xorg),
+        "Termux / Bionic\n" + " · ".join(sorted(selected)),
+    ]
+    z.writestr("share/xdesx/credits.txt", "\n\n".join(credits)+"\n")
     z.write(anchor,"guest/im-vte-anchor.so")
     theme.write(z)
     z.write(ROOT/"tools/xdesx/art/settings.png","share/xdesx/settings.png")
