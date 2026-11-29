@@ -54,6 +54,7 @@ final class XdesxPhoneControls {
     private final Actions actions;
     private Context labels;
     private Locale locale;
+    private String palette;
     private boolean dark, fullscreen, nativeApp, gameAvailable, gameActive;
     private int minutes, width, height;
     private float fontScale;
@@ -119,11 +120,12 @@ final class XdesxPhoneControls {
         Locale l = panel == null ? config.getLocales().get(0) : panel.locale();
         boolean night = panel == null ? (config.uiMode & Configuration.UI_MODE_NIGHT_MASK) ==
                 Configuration.UI_MODE_NIGHT_YES : panel.isDark();
-        boolean appearance = !l.equals(locale) || night != dark || fontScale != config.fontScale ||
+        boolean appearance = !Style.desktopPalette.equals(palette) || !l.equals(locale) || night != dark || fontScale != config.fontScale ||
                 width != config.screenWidthDp || height != config.screenHeightDp;
         boolean toolbar = appearance || fullscreen != this.fullscreen || nativeApp != this.nativeApp ||
                 gameAvailable != this.gameAvailable || gameActive != this.gameActive;
         boolean refreshSheet = appearance || minutes != idleMinutes;
+        palette = Style.desktopPalette;
         dark = night;
         locale = l;
         fontScale = config.fontScale;
@@ -156,10 +158,10 @@ final class XdesxPhoneControls {
     }
 
     private int dp(int value) { return Math.round(host.getResources().getDisplayMetrics().density * value); }
-    private int ink() { return dark ? 0xffe2e2e9 : 0xff191b20; }
-    private int muted() { return dark ? 0xffc4c6d0 : 0xff444751; }
-    private int surface() { return dark ? 0xff111318 : 0xfff9f9ff; }
-    private int card() { return dark ? 0xff1e2025 : 0xffededf4; }
+    private int ink() { return Style.TEXT; }
+    private int muted() { return Style.TEXT_DIM; }
+    private int surface() { return Style.BACKGROUND; }
+    private int card() { return Style.SURFACE; }
     private int danger() { return dark ? 0xffffb4ab : 0xffba1a1a; }
     private String text(int id) { return labels.getString(id); }
     private String interval(int n) {
@@ -300,7 +302,7 @@ final class XdesxPhoneControls {
             scroller.removeView(body);
             body.setBackground(shape(surface(),28));
             body.addView(label(text(R.string.xu_key_gesture),14,muted(),false));
-            new PhoneKeyEditor(host,functionKeys,body,text(R.string.xu_visible_keys),text(R.string.xu_candidate_keys),ink(),card(),dark);
+            new PhoneKeyEditor(host,functionKeys,body,text(R.string.xu_visible_keys),text(R.string.xu_candidate_keys),ink(),card());
             sheet.setContentView(body);
             if(sheet.isShowing())sizeWindow();
             return;
@@ -349,11 +351,11 @@ final class XdesxPhoneControls {
         row.setPadding(dp(14),dp(8),dp(14),dp(8));
         row.setMinimumHeight(dp(56));
         boolean selected = page == Page.TIMEOUT && image == R.drawable.xu_pad_check;
-        row.setBackground(ripple(selected ? (dark ? 0xff30476a : 0xffd7e3ff) : card(),16));
-        TextView name = label(title,16,color,false);
+        row.setBackground(ripple(selected ? Style.ACCENT_SOFT : card(),16));
+        TextView name = label(title,16,selected ? Style.onSelected : color,selected);
         name.setGravity(Gravity.CENTER_VERTICAL);
         if (image != 0) {
-            name.setCompoundDrawablesRelative(icon(image,destructive ? danger() : (dark ? 0xffadc6ff : 0xff375e9d),24),null,null,null);
+            name.setCompoundDrawablesRelative(icon(image,destructive ? danger() : Style.ACCENT,24),null,null,null);
             name.setCompoundDrawablePadding(dp(12));
         } else if (page == Page.TIMEOUT) name.setPaddingRelative(dp(32),0,0,0);
         row.addView(name,new LinearLayout.LayoutParams(0,WRAP,1));

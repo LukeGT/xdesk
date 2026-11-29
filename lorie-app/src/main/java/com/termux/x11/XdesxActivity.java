@@ -663,7 +663,7 @@ public final class XdesxActivity extends Activity implements DisplayManager.Disp
     @Override public void onConfigurationChanged(android.content.res.Configuration config) {
         super.onConfigurationChanged(config);
         if (panel != null) {
-            Style.applyAppearance(panel.isDark());
+            Style.applyAppearance(this, panel.isDark());
             applyControllerTheme();
         }
         if (controls!=null) sizePhoneScreen();
@@ -1205,7 +1205,7 @@ public final class XdesxActivity extends Activity implements DisplayManager.Disp
         } catch(RemoteException e){Log.w("XDesX","system appearance",e);}
         panel.appearance=value;
         panel.saveOptions();
-        Style.applyAppearance(panel.isDark());
+        Style.applyAppearance(this, panel.isDark());
         applyControllerTheme();
         refreshPhoneControls();
     }
@@ -1604,7 +1604,7 @@ public final class XdesxActivity extends Activity implements DisplayManager.Disp
     private void confirmEndDesktop() {
         controls.confirmEnd(this::endDesktop);
     }
-    @Override protected void onResume(){super.onResume();if(linux!=null)linux.storageStatus();phoneResumed=true;armPhoneTimeout();if(notifications!=null)notifications.refresh();}
+    @Override protected void onResume(){super.onResume();if(panel!=null){Style.applyAppearance(this,panel.isDark());panel.publish();refreshPhoneControls();}if(linux!=null)linux.storageStatus();phoneResumed=true;armPhoneTimeout();if(notifications!=null)notifications.refresh();}
     @Override protected void onDestroy() {
         settingsHandler.removeCallbacks(recoverHiddenController);
         if (MainActivity.returnDesktopViewer==returnViewer) MainActivity.returnDesktopViewer=null;

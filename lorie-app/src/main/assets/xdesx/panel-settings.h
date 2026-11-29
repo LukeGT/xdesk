@@ -192,20 +192,47 @@ static GtkWidget *choice_card(GtkWidget *page,const char *label,const char *verb
 static void setting_row(GtkWidget *page,const char *label,const char *verb,const int *values,const char **names,int n,int *current) {
     choice_card(page,label,verb,values,names,NULL,n,current);
 }
+static void select_settings_page(GtkListBox *list,GtkListBoxRow *row,Panel *p) {
+    if(row)gtk_stack_set_visible_child_name(GTK_STACK(p->stack),g_object_get_data(G_OBJECT(row),"page-id"));
+}
+static void sync_sidebar(GtkStack *stack,GParamSpec *spec,GtkListBox *list) {
+    const char *id=gtk_stack_get_visible_child_name(stack);
+    for(int i=0; ;i++){
+        GtkListBoxRow *row=gtk_list_box_get_row_at_index(list,i);
+        if(!row)break;
+        if(!g_strcmp0(id,g_object_get_data(G_OBJECT(row),"page-id"))){
+            gtk_list_box_select_row(list,row);break;
+        }
+    }
+}
+static void settings_group(GtkListBoxRow *row,GtkListBoxRow *before,gpointer unused) {
+    const char *id=g_object_get_data(G_OBJECT(row),"page-id");
+    const char *name=!g_strcmp0(id,"display")?T("桌面"):!g_strcmp0(id,"input")?T("设备"):!g_strcmp0(id,"linux")?T("系统"):NULL;
+    if(!name || gtk_list_box_row_get_header(row))return;
+    GtkWidget *label=gtk_label_new(name);
+    gtk_widget_set_halign(label,GTK_ALIGN_START);
+    gtk_style_context_add_class(gtk_widget_get_style_context(label),"settings-group");
+    gtk_widget_show(label);
+    gtk_list_box_row_set_header(row,label);
+}
 static GtkWidget *page(Panel *p,const char *id,const char *title) {
     GtkWidget *box=gtk_box_new(GTK_ORIENTATION_VERTICAL,12);
     gtk_container_set_border_width(GTK_CONTAINER(box),18);
     GtkWidget *heading=gtk_label_new(title);
     gtk_widget_set_halign(heading,GTK_ALIGN_START);
     gtk_style_context_add_class(gtk_widget_get_style_context(heading),"page-title");
-    GtkWidget *header=gtk_box_new(GTK_ORIENTATION_HORIZONTAL,12);
+    gtk_box_pack_start(GTK_BOX(box),heading,FALSE,FALSE,4);
+    GtkWidget *row=gtk_list_box_row_new();
+    GtkWidget *item=gtk_box_new(GTK_ORIENTATION_HORIZONTAL,8*p->scale/100);
     GtkWidget *mark=gtk_drawing_area_new();
-    gtk_widget_set_size_request(mark,40*p->scale/100,40*p->scale/100);
+    gtk_widget_set_size_request(mark,18*p->scale/100,18*p->scale/100);
     g_signal_connect(mark,"draw",G_CALLBACK(category_mark),(gpointer)id);
-    gtk_box_pack_start(GTK_BOX(header),mark,FALSE,FALSE,0);
-    gtk_box_pack_start(GTK_BOX(header),heading,FALSE,FALSE,0);
-    gtk_box_pack_start(GTK_BOX(box),header,FALSE,FALSE,6);
+    gtk_box_pack_start(GTK_BOX(item),mark,FALSE,FALSE,0);
+    gtk_box_pack_start(GTK_BOX(item),gtk_label_new(title),FALSE,FALSE,0);
+    gtk_container_add(GTK_CONTAINER(row),item);
+    g_object_set_data(G_OBJECT(row),"page-id",(gpointer)id);
     gtk_stack_add_titled(GTK_STACK(p->stack),box,id,title);
+    gtk_container_add(GTK_CONTAINER(p->sidebar),row);
     return box;
 }
 static void bring_back(GtkButton *b,Panel *p) {
@@ -275,10 +302,16 @@ static void settings_contents(Panel *p) {
     GtkStack *s=GTK_STACK(p->stack);
     gtk_stack_set_homogeneous(s,FALSE);
     gtk_widget_set_hexpand(p->stack,TRUE);
-    GtkWidget *nav=gtk_stack_sidebar_new();
+    GtkWidget *nav=gtk_scrolled_window_new(NULL,NULL);
+    gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(nav),GTK_POLICY_NEVER,GTK_POLICY_AUTOMATIC);
+    p->sidebar=gtk_list_box_new();
+    gtk_widget_set_name(p->sidebar,"settings-nav");
+    gtk_list_box_set_header_func(GTK_LIST_BOX(p->sidebar),settings_group,NULL,NULL);
+    gtk_container_add(GTK_CONTAINER(nav),p->sidebar);
     gtk_stack_set_transition_type(s,GTK_STACK_TRANSITION_TYPE_NONE);
     gtk_widget_set_size_request(nav,148*p->scale/100,-1);
-    gtk_stack_sidebar_set_stack(GTK_STACK_SIDEBAR(nav),s);
+    g_signal_connect(p->sidebar,"row-selected",G_CALLBACK(select_settings_page),p);
+    g_signal_connect_object(s,"notify::visible-child-name",G_CALLBACK(sync_sidebar),p->sidebar,0);
     gtk_box_pack_start(GTK_BOX(body),nav,FALSE,FALSE,0);
     GtkWidget *scroll=gtk_scrolled_window_new(NULL,NULL);
     gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(scroll),GTK_POLICY_NEVER,GTK_POLICY_AUTOMATIC);
@@ -287,6 +320,7 @@ static void settings_contents(Panel *p) {
     gtk_box_pack_start(GTK_BOX(body),scroll,TRUE,TRUE,0);
     gtk_container_add(GTK_CONTAINER(p->settings),body);
     GtkWidget *view=page(p,"display",T("显示"));
+    gtk_list_box_select_row(GTK_LIST_BOX(p->sidebar),GTK_LIST_BOX_ROW(gtk_list_box_get_row_at_index(GTK_LIST_BOX(p->sidebar),0)));
     p->resolution_label=gtk_label_new(NULL);
     gtk_box_pack_start(GTK_BOX(view),p->resolution_label,FALSE,FALSE,4);
     const int scales[]={100,133,167,200},renders[]={100,75,50},speed[]={75,100,150},yesno[]={1,0},limits[]={2,3,4,6};

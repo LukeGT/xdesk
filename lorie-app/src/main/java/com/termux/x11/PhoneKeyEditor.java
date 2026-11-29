@@ -24,12 +24,12 @@ final class PhoneKeyEditor {
     private String dragged;
 
     PhoneKeyEditor(Context context, PhoneFunctionKeys keys, LinearLayout parent,
-                  String activeTitle,String availableTitle,int ink,int card,boolean dark) {
+                  String activeTitle,String availableTitle,int ink,int card) {
         this.context=context;
         this.keys=keys;
         this.ink=ink;
         this.card=card;
-        accent=dark?0xffadc6ff:0xff375e9d;
+        accent=Style.ACCENT;
         active=new Section(parent,activeTitle,true);
         available=new Section(parent,availableTitle,false);
     }

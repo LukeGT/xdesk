@@ -1,6 +1,6 @@
 #include <gtk/gtk.h>
 #include "../../lorie-app/src/main/assets/xdesx/panel-combo.h"
-typedef struct { gboolean dark; int scale; GtkCssProvider *css; } Panel;
+typedef struct { gboolean dark; int scale; GtkCssProvider *css; char palette[55]; } Panel;
 #include "../../lorie-app/src/main/assets/xdesx/panel-style.h"
 
 static gboolean page_scroll(GtkWidget *page,GdkEventScroll *event,gpointer data) {
@@ -10,8 +10,11 @@ static gboolean page_scroll(GtkWidget *page,GdkEventScroll *event,gpointer data)
 
 int main(int argc,char **argv) {
     gtk_init(&argc,&argv);
-    Panel panel={FALSE,133,gtk_css_provider_new()};
+    Panel panel={FALSE,133,gtk_css_provider_new(),""};
     style_desktop(&panel);
+    g_assert_false(read_system_palette(&panel,"broken"));
+    g_assert_true(read_system_palette(&panel,"1213181a1b201e1f25e2e2e9c5c6d044464fb0c6ff2f4578d9e2ff"));
+    g_assert_false(read_system_palette(&panel,panel.palette));
     panel.dark=TRUE;
     style_desktop(&panel);
     g_object_unref(panel.css);

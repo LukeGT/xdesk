@@ -77,6 +77,37 @@ final class Style {
         ON_STOP = night ? 0xFF1A1405 : 0xFFFFFFFF;
     }
 
+    // Stable wire order shared with the native GTK panel. Each role is encoded as six RGB digits.
+    static String desktopPalette = "";
+    static int onSelected;
+    static void applyAppearance(Context context, boolean night) {
+        applyAppearance(night);
+        android.content.res.Resources res=context.getResources();
+        String suffix=night?"_dark":"_light";
+        String[] roles={"surface","surface_container_low","surface_container","on_surface",
+                "on_surface_variant","outline_variant","primary","primary_container","on_primary_container"};
+        String[] tones=night
+                ? new String[]{"neutral1_900","neutral1_900","neutral1_800","neutral1_100","neutral2_200","neutral2_700","accent1_200","accent1_700","accent1_100"}
+                : new String[]{"neutral1_10","neutral1_50","neutral1_100","neutral1_900","neutral2_700","neutral2_200","accent1_600","accent1_100","accent1_700"};
+        int[] colors=night
+                ? new int[]{0xff121318,0xff1a1b20,0xff1e1f25,0xffe2e2e9,0xffc5c6d0,0xff44464f,0xffb0c6ff,0xff2f4578,0xffd9e2ff}
+                : new int[]{0xfffffdf8,0xfff6f4ef,0xffedeae3,0xff282b30,0xff646970,0xffd8d5cd,0xff235692,0xffdce9fa,0xff23456d};
+        StringBuilder wire=new StringBuilder();
+        for(int i=0;i<colors.length;i++){
+            int id=0;
+            if(android.os.Build.VERSION.SDK_INT>=34)
+                id=res.getIdentifier("system_"+roles[i]+suffix,"color","android");
+            if(id==0 && android.os.Build.VERSION.SDK_INT>=31)
+                id=res.getIdentifier("system_"+tones[i],"color","android");
+            if(id!=0)colors[i]=res.getColor(id,null);
+            wire.append(Integer.toHexString(colors[i]|0xff000000),2,8);
+        }
+        BACKGROUND=colors[1]; SURFACE=colors[0]; SURFACE_RAISED=colors[2];
+        TEXT=colors[3]; TEXT_DIM=colors[4]; LINE=colors[5]; ACCENT=ACCENT_2=colors[6];
+        ACCENT_SOFT=colors[7]; onSelected=colors[8];
+        desktopPalette=wire.toString();
+    }
+
     static boolean usesDark(Context c, int choice) {
         return choice == 2 || (choice == 0 && (c.getResources().getConfiguration().uiMode
                 & android.content.res.Configuration.UI_MODE_NIGHT_MASK) == android.content.res.Configuration.UI_MODE_NIGHT_YES);

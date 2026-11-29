@@ -17,9 +17,9 @@
 #include <string.h>
 
 typedef struct {
-    GtkWidget *tasks, *task_scroll, *separator, *status, *logo, *icons, *settings, *stack;
+    GtkWidget *tasks, *task_scroll, *separator, *status, *logo, *icons, *settings, *stack, *sidebar;
     int mouse,pad,padprofile,limit,reverse,remember,opened,battery,charging;
-    char network[64],profile[64],options[96];
+    char palette[55],network[64],profile[64],options[96];
     GtkWidget *mac_manager;
     WnckScreen *screen;
     GFileMonitor *monitor;
@@ -263,7 +263,7 @@ static void pick_ime(GtkButton *button, gpointer unused) {
 static void refresh(Panel *p) {
     char *data=NULL;
     if (!g_file_get_contents("run/panel-state",&data,NULL,NULL)) return;
-    char **fields=g_strsplit(data,"\n",7);
+    char **fields=g_strsplit(data,"\n",8);
     if (g_strv_length(fields)>=5) {
         int scale=atoi(fields[0]),render=atoi(fields[1]);
         gboolean settings_changed=scale!=p->scale || render!=p->render || strcmp(fields[3],p->options)!=0;
@@ -275,6 +275,8 @@ static void refresh(Panel *p) {
         sscanf(fields[3],"%d %d %d %d %d %d %d %d %d %d %d %d %d",&p->mouse,&p->pad,&p->limit,&p->reverse,&p->remember,&p->opened,&seq,&p->language,&lang,&p->appearance,&dark,&p->padprofile,&p->rotation);
         gboolean language_changed=lang!=ui_language;
         gboolean palette_changed=dark!=p->dark;
+        const char *wire=g_strv_length(fields)>7?fields[7]:"";
+        gboolean colors_changed=read_system_palette(p,wire);
         ui_language=lang; p->dark=dark;
         const char *ime=g_strv_length(fields)>6?fields[6]:"";
         gchar *tip=g_strdup_printf("%s · %s",T("切换安卓输入法"),ime);
@@ -297,7 +299,8 @@ static void refresh(Panel *p) {
             gtk_widget_set_tooltip_text(p->icons,fields[5]?fields[5]:fields[2]);gtk_widget_queue_draw(p->icons);
         }
         g_strfreev(parts);
-        if ((scale!=p->scale || palette_changed || language_changed) && (scale==100 || scale==133 || scale==167 || scale==200)) {
+        gboolean scale_changed=scale!=p->scale;
+        if ((scale_changed || palette_changed || language_changed) && (scale==100 || scale==133 || scale==167 || scale==200)) {
             if(p->scale!=scale || palette_changed || !p->dpi_owner)publish_desktop_settings(p,scale);
             p->scale=scale;
             int icon=(24*scale+50)/100;
@@ -313,6 +316,7 @@ static void refresh(Panel *p) {
             const char *font="Source Han Sans CN Bold 10";
             xfconf_channel_set_string(xfconf_channel_get("xfwm4"),"/general/title_font",font);
         }
+        if(colors_changed && !scale_changed && !palette_changed && !language_changed)style_desktop(p);
         if(language_changed){
             gtk_widget_set_tooltip_text(p->main_button,T("应用"));
             gtk_widget_set_tooltip_text(p->bell,T("通知中心"));

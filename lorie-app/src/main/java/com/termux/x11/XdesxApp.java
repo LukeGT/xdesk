@@ -16,7 +16,7 @@ public final class XdesxApp extends LorieApp implements Application.ActivityLife
     @Override public void onCreate() {
         super.onCreate();
         refreshLanguage();
-        Style.applyAppearance(Style.usesDark(this, getSharedPreferences("xdesx-panel", MODE_PRIVATE).getInt("appearance", 0)));
+        Style.applyAppearance(this, Style.usesDark(this, getSharedPreferences("xdesx-panel", MODE_PRIVATE).getInt("appearance", 0)));
         registerActivityLifecycleCallbacks(this);
     }
     private void localize(Context screen) {
@@ -63,7 +63,7 @@ public final class XdesxApp extends LorieApp implements Application.ActivityLife
     @Override public void onConfigurationChanged(Configuration config) {
         super.onConfigurationChanged(config);
         refreshLanguage();
-        Style.applyAppearance(Style.usesDark(this, getSharedPreferences("xdesx-panel", MODE_PRIVATE).getInt("appearance", 0)));
+        Style.applyAppearance(this, Style.usesDark(this, getSharedPreferences("xdesx-panel", MODE_PRIVATE).getInt("appearance", 0)));
     }
     @Override public void onActivityPreCreated(Activity screen,Bundle state) {
         screens.put(screen,true);
