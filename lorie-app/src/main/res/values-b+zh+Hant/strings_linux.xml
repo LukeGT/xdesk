@@ -86,4 +86,5 @@
     <string name="xd_bl_ssh_add">添加</string>
     <string name="xd_bl_ssh_bad_key">這不是一行公鑰（支持 ssh-ed25519、ssh-rsa、ecdsa 和安全密鑰）</string>
     <string name="xd_bl_ssh_failed">SSH 沒能啓動</string>
+    <string name="xd_phone_storage_unavailable">請在 Android 系統設定中管理所有檔案存取權。</string>
 </resources>

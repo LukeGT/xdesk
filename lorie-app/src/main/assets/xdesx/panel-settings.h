@@ -311,6 +311,10 @@ static void settings_contents(Panel *p) {
     view=settings_card(linux_page);
     GtkWidget *shared_hint=notification_label(T("共享文件：Ubuntu 在 /mnt/xdesx 保存，安卓在系统文件选择器中打开 xdesx。卸载前请另存需要保留的文件。"));
     gtk_box_pack_start(GTK_BOX(view),shared_hint,FALSE,FALSE,0);
+    GtkWidget *storage=notify_button(T("手机存储"),"linux-storage");
+    gtk_widget_set_halign(storage,GTK_ALIGN_START);
+    gtk_box_pack_start(GTK_BOX(view),storage,FALSE,FALSE,0);
+    gtk_box_pack_start(GTK_BOX(view),notification_label(T("允许 Ubuntu 应用和 SSH 会话读取、修改和删除手机公共文件。更改授权后，请重启 Ubuntu 会话和已开启的 SSH 服务，然后打开 /mnt/phone。需要图形文件管理器时，可在 Ubuntu 终端运行 sudo apt install thunar。")),FALSE,FALSE,0);
     p->ubuntu_status=gtk_label_new(NULL);
     gtk_label_set_line_wrap(GTK_LABEL(p->ubuntu_status),TRUE);
     gtk_box_pack_start(GTK_BOX(view),p->ubuntu_status,FALSE,FALSE,0);

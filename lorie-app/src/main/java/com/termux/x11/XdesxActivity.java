@@ -1262,6 +1262,7 @@ public final class XdesxActivity extends Activity implements DisplayManager.Disp
         if(action.equals("exit-desktop")) {endDesktop();return;}
         if(action.equals("cursor-image")) {readCursorShape();return;}
         if(action.equals("wallpaper-pick")) {chooseWallpaper(); return;}
+        if (action.equals("linux-storage")) { PhoneStorage.settings(this); return; }
         if (action.startsWith("linux-")) {
             if (linux != null) linux.action(action.substring(6));
             return;

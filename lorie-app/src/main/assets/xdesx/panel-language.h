@@ -50,6 +50,8 @@ static const char *T(const char *source) {
         {"双击连接，或选中后按 Enter。", "Double-click to connect, or select and press Enter.", "按兩下以連線，或選取後按 Enter。"},
         {"在 Mac 上开启屏幕共享", "Set up Screen Sharing on your Mac", "在 Mac 上開啟螢幕共享"},
 
+        {"手机存储", "Phone storage", "手機儲存空間"},
+        {"允许 Ubuntu 应用和 SSH 会话读取、修改和删除手机公共文件。更改授权后，请重启 Ubuntu 会话和已开启的 SSH 服务，然后打开 /mnt/phone。需要图形文件管理器时，可在 Ubuntu 终端运行 sudo apt install thunar。", "Allow Ubuntu apps and SSH sessions to read, change and delete files in shared phone storage. After changing access, restart Ubuntu and any SSH server to use /mnt/phone. To add a graphical file manager, run sudo apt install thunar in Ubuntu.", "允許 Ubuntu 應用程式和 SSH 工作階段讀取、修改及刪除手機共用檔案。變更授權後，請重新啟動 Ubuntu 工作階段及已開啟的 SSH 服務，再開啟 /mnt/phone。需要圖形檔案管理員時，可在 Ubuntu 終端機執行 sudo apt install thunar。"},
         {"共享文件：Ubuntu 在 /mnt/xdesx 保存，安卓在系统文件选择器中打开 xdesx。卸载前请另存需要保留的文件。", "Shared files: save to /mnt/xdesx in Ubuntu and open xdesx in the Android file picker. Copy files you want to keep before uninstalling.", "共享檔案：Ubuntu 儲存到 /mnt/xdesx，Android 在系統檔案選擇器中開啟 xdesx。解除安裝前請另存需要保留的檔案。"},
         {"系统输入法选项…", "System input options…", "系統輸入法選項…"},
         {"切换安卓输入法", "Switch Android input method", "切換 Android 輸入法"},

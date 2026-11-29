@@ -777,6 +777,7 @@ final class BuiltinLinux {
         // The home XDesk keeps (a reset leaves it) is the user xdesk's; root's own /root is the system's
         new File(rootfs, "home/xdesk").mkdirs();  // the binding's place, in a system from before too
         cmd.add("-b"); cmd.add(home.getPath() + ":/home/xdesk");
+        boolean phoneStorage = PhoneStorage.bind(cmd, rootfs);
         File shared = XdesxFiles.sharedRoot(c);
         if (shared != null) {
             new File(rootfs, "mnt/xdesx").mkdirs();
@@ -798,6 +799,7 @@ final class BuiltinLinux {
         cmd.add("PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin");
         cmd.add("HOME=/root"); cmd.add("USER=root"); cmd.add("LOGNAME=root"); cmd.add("SHELL=/bin/bash");
         cmd.add("TERM=xterm-256color");
+        if (phoneStorage) cmd.add("XDESK_PHONE_STORAGE=1");
         // English; the system's own locale (update-locale, /etc/default/locale) wins in xdesk-session
         cmd.add("LANG=en_US.UTF-8");
         cmd.add("DISPLAY=" + (desktop == null ? DISPLAY : ":19"));
