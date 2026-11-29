@@ -366,6 +366,7 @@ final class XdesxLinux implements AutoCloseable {
             sessionLanguage = linux.ubuntuLanguage();
             sessionZone = linux.ubuntuTimeZone();
             session = b.start();
+            XdesxLinuxService.started(context, session);
             stopAudio();
             audio = new AudioPlayer(new File(tmp,"xdesk-audio"),audioRoute);
         } catch (IOException e) {

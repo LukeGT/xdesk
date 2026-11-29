@@ -23,6 +23,7 @@ public class LinuxService extends Service {
     private static final String CHANNEL = "builtin_linux";
     private static final String ACTION_STOP = "stop", ACTION_STOP_SSH = "stop-ssh", ACTION_WAKE = "wake";
     private static final int ID = 7140;
+    protected boolean appSession() { return false; }
     private PowerManager.WakeLock wake;
 
     @Override public int onStartCommand(Intent intent, int flags, int startId) {
@@ -43,11 +44,11 @@ public class LinuxService extends Service {
         NotificationManager nm = getSystemService(NotificationManager.class);
         nm.createNotificationChannel(new NotificationChannel(CHANNEL, getString(R.string.xd_bl_title), NotificationManager.IMPORTANCE_LOW));
         int type = ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK;
-        boolean ssh = linux.xdesx() && linux.sshEnabled();
-        if (ssh) {
+        boolean ssh = !appSession() && linux.xdesx() && linux.sshEnabled();
+        if (ssh || appSession()) {
             type = android.os.Build.VERSION.SDK_INT >= 34 ? ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE : 0;
         }
-        startForeground(ID, notification(ssh), type);
+        startForeground(appSession() ? 7141 : ID, notification(ssh), type);
         return START_NOT_STICKY;
     }
 
@@ -56,16 +57,16 @@ public class LinuxService extends Service {
         PendingIntent open = PendingIntent.getActivity(this, 0,
                 new Intent(this, XdesxActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), PendingIntent.FLAG_IMMUTABLE);
         PendingIntent stop = PendingIntent.getService(this, 1,
-                new Intent(this, LinuxService.class).setAction(ssh ? ACTION_STOP_SSH : ACTION_STOP), PendingIntent.FLAG_IMMUTABLE);
+                new Intent(this, getClass()).setAction(ssh ? ACTION_STOP_SSH : ACTION_STOP), PendingIntent.FLAG_IMMUTABLE);
         PendingIntent toggle = PendingIntent.getService(this, 2,
-                new Intent(this, LinuxService.class).setAction(ACTION_WAKE), PendingIntent.FLAG_IMMUTABLE);
+                new Intent(this, getClass()).setAction(ACTION_WAKE), PendingIntent.FLAG_IMMUTABLE);
         Notification.Builder b = new Notification.Builder(this, CHANNEL)
-                .setSmallIcon(R.drawable.xd_ic_display)
+                .setSmallIcon(R.drawable.xdesx_notification)
                 .setContentTitle(getString(ssh ? R.string.xd_bl_ssh_section : R.string.xd_bl_running_notification))
                 .setContentIntent(open)
-                .setOngoing(true)
-                .addAction(new Notification.Action.Builder(null, getString(R.string.xd_dev_stop), stop).build())
-                .addAction(new Notification.Action.Builder(null,
+                .setOngoing(true);
+        if (!appSession()) b.addAction(new Notification.Action.Builder(null, getString(R.string.xd_dev_stop), stop).build());
+        b.addAction(new Notification.Action.Builder(null,
                     getString(awake ? R.string.xd_bl_wake_release : R.string.xd_bl_wake_hold), toggle).build());
         if (awake) b.setContentText(getString(R.string.xd_bl_wake_held));
         return b.build();

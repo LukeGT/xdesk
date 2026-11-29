@@ -37,7 +37,7 @@ android {
         // Releases pass -PxdeskVersion=0.2.0 (from the tag): 0.2.0 becomes versionCode 200. Other builds keep the
         // upstream-style name with the commit, and a code below every release.
         versionCode project.hasProperty('xdeskVersion') && !xdeskVersionName.contains('-xdesx.') ?
-            1000000 + xdeskVersionCode * 1000 + (xdeskVersionName.contains('-preview') ?
+            1000000 + xdeskVersionCode * 1000 + ((xdeskVersionName.contains('-preview') || xdeskVersionName.contains('-beta')) ?
                 (xdeskVersionName.tokenize('.').last().isInteger() ? xdeskVersionName.tokenize('.').last().toInteger() : 1) : 999) :
             xdeskVersionCode
         versionName xdeskVersionName

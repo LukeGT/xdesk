@@ -32,7 +32,7 @@ public final class PairingService extends Service {
     private static final String ACTION_START = "start", ACTION_REPLY = "reply", ACTION_STOP = "stop";
     private static final String EXTRA_PORT = "port", REMOTE_INPUT_CODE = "code";
     private static final int REQUEST_REPLY = 1, REQUEST_STOP = 2;
-    private static final int ICON = com.termux.x11.app.R.drawable.xdesk_ic_mono;
+    private static final int ICON = com.termux.x11.app.R.drawable.xdesx_notification;
     private static final long OWN_TIMEOUT_MS = 3 * 60 * 1000;
 
     private AdbMdns search;

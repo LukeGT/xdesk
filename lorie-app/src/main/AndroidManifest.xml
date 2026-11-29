@@ -61,6 +61,10 @@
         </activity>
         <!-- stopWithTask 必须是 false，否则划掉任务时收不到 onTaskRemoved -->
         <service android:name="com.termux.x11.DesktopService" android:exported="false" android:foregroundServiceType="mediaPlayback" android:stopWithTask="false" />
+        <service android:name="com.termux.x11.XdesxLinuxService" android:exported="false" android:foregroundServiceType="specialUse">
+            <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="User-started Ubuntu desktop application session" />
+        </service>
         <service android:name="com.termux.x11.LinuxService" android:exported="false" android:foregroundServiceType="mediaPlayback|specialUse" android:stopWithTask="false">
             <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
                 android:value="User-enabled SSH access to the on-device Ubuntu environment" />

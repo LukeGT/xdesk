@@ -13,6 +13,8 @@ import java.util.WeakHashMap;
 public final class XdesxApp extends LorieApp implements Application.ActivityLifecycleCallbacks {
     private final WeakHashMap<Activity,Boolean> screens=new WeakHashMap<>();
 
+    @Override protected boolean showX11ControlsNotification() { return false; }
+
     @Override public void onCreate() {
         super.onCreate();
         refreshLanguage();
