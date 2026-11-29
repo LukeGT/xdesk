@@ -27,7 +27,7 @@ typedef struct {
     GtkWidget *launcher, *main_button, *bell, *ime_button, *ime_art;
     int language, appearance, dark;
     GtkWidget *bell_art,*notification_popup;
-    GtkWidget *ubuntu_status,*ubuntu_action,*ubuntu_manage;
+    GtkWidget *ubuntu_status,*ubuntu_action,*ubuntu_manage,*ubuntu_restart,*storage_status,*storage_button;
     GtkWidget *resolution_label,*count_label,*mac_page;
     GHashTable *notify_expanded;
     int notify_access,notify_ready,notify_names,notify_unread;
@@ -344,6 +344,10 @@ static void state_changed(GFileMonitor *m,GFile *file,GFile *other,GFileMonitorE
     }
     if (p->mac_manager && (!g_strcmp0(name,"mac-hosts") || !g_strcmp0(target,"mac-hosts")))
         refresh_mac_settings(p);
+    if(p->launcher && (!g_strcmp0(name,"ubuntu-apps") || !g_strcmp0(target,"ubuntu-apps")))
+        reload_linux_tiles(p);
+    if(p->settings && (!g_strcmp0(name,"ubuntu-storage") || !g_strcmp0(target,"ubuntu-storage")))
+        update_storage(p);
     if (p->settings && (!g_strcmp0(name,"ubuntu-state") || !g_strcmp0(target,"ubuntu-state")))
         update_ubuntu_controls(p);
     if(p->settings && (!g_strcmp0(name,"ubuntu-region") || !g_strcmp0(target,"ubuntu-region")))

@@ -1604,7 +1604,7 @@ public final class XdesxActivity extends Activity implements DisplayManager.Disp
     private void confirmEndDesktop() {
         controls.confirmEnd(this::endDesktop);
     }
-    @Override protected void onResume(){super.onResume();phoneResumed=true;armPhoneTimeout();if(notifications!=null)notifications.refresh();}
+    @Override protected void onResume(){super.onResume();if(linux!=null)linux.storageStatus();phoneResumed=true;armPhoneTimeout();if(notifications!=null)notifications.refresh();}
     @Override protected void onDestroy() {
         settingsHandler.removeCallbacks(recoverHiddenController);
         if (MainActivity.returnDesktopViewer==returnViewer) MainActivity.returnDesktopViewer=null;

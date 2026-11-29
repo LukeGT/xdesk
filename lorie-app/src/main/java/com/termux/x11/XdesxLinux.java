@@ -30,6 +30,7 @@ final class XdesxLinux implements AutoCloseable {
     private final BuiltinLinux.Listener listener = this::changed;
     private volatile boolean closed;
     private boolean listed;
+    private Map<File,String> listedFiles = new HashMap<>();
     private boolean settingsRequested;
     private boolean checkedSshStartup;
     private Process session, video;
@@ -101,12 +102,22 @@ final class XdesxLinux implements AutoCloseable {
         });
     }
 
-    private void refreshApps() throws IOException {
+    void storageStatus() {
+        submit(() -> publish("ubuntu-storage", android.os.Environment.isExternalStorageManager() ? "1" : "0"));
+    }
+
+    private void refreshApps() throws IOException { refreshApps(false); }
+
+    private void refreshApps(boolean onlyChanges) throws IOException {
+        Map<String,File> entries = apps.files();
+        Map<File,String> stamp = new HashMap<>();
+        for (File file : entries.values()) stamp.put(file, file.length() + ":" + file.lastModified());
+        if (onlyChanges && listed && listedFiles.equals(stamp)) return;
         String locale = apps.locale();
         String theme = apps.iconTheme();
         List<String> rows = new ArrayList<>();
         keys.clear();
-        for (Map.Entry<String,File> file : apps.files().entrySet()) {
+        for (Map.Entry<String,File> file : entries.entrySet()) {
             BuiltinApps.Entry e = BuiltinApps.read(file.getKey(), file.getValue());
             if (e == null || !apps.shown(e)) continue;
             String key = BuiltinApps.SCOPE + "/" + e.id;
@@ -120,6 +131,7 @@ final class XdesxLinux implements AutoCloseable {
         }
         java.util.Collections.sort(rows);
         publish("ubuntu-apps", TextUtils.join("", rows));
+        listedFiles = stamp;
         listed = true;
     }
 
@@ -257,7 +269,13 @@ final class XdesxLinux implements AutoCloseable {
                 if (!linux.installed()) linux.install();
                 return;
             }
+            if (verb.equals("catalog")) {
+                if (linux.installed() && linux.state() != BuiltinLinux.State.INSTALLING
+                        && linux.state() != BuiltinLinux.State.STOPPING) refreshApps(true);
+                return;
+            }
             if (verb.equals("status")) {
+                storageStatus();
                 settingsRequested = true;
                 if (linux.installed() && linux.state() != BuiltinLinux.State.INSTALLING && linux.state() != BuiltinLinux.State.STOPPING) {
                     publishRegion();
@@ -277,6 +295,15 @@ final class XdesxLinux implements AutoCloseable {
                 publish("ubuntu-apps","");
                 listed=false;
                 if (verb.equals("reset")) linux.reset(true); else linux.removeAll();
+                return;
+            }
+            if (verb.equals("restart")) {
+                try {
+                    publish("ubuntu-state","busy\nUbuntu…");
+                    stopGuestForMaintenance();
+                    startSession();
+                    refreshApps();
+                } finally { changed(); }
                 return;
             }
             if (verb.equals("refresh")) { refreshApps(); return; }

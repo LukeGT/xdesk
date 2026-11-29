@@ -180,9 +180,38 @@ static void launcher_exit(GtkButton *b,Launcher *l) {
     if(gtk_dialog_run(GTK_DIALOG(d))==GTK_RESPONSE_ACCEPT) action("exit-desktop");
     gtk_widget_destroy(d);
 }
+static void add_linux_tiles(Launcher *l) {
+    gchar *data=NULL;
+    if(g_file_get_contents("run/ubuntu-apps",&data,NULL,NULL)){
+        gchar **lines=g_strsplit(data,"\n",-1);
+        for(int i=0;lines[i];i++){
+            gchar **f=g_strsplit(lines[i],"\t",3);
+            if(f[0] && f[1] && *f[1]){gchar *id=g_strconcat("linux-",f[1],NULL);app_tile(l,f[0],id,f[2],2,id);g_free(id);}
+            g_strfreev(f);
+        }
+        g_strfreev(lines);g_free(data);
+    }
+}
+
+static void reload_linux_tiles(Panel *p) {
+    Launcher *l=g_object_get_data(G_OBJECT(p->launcher),"launcher");
+    if(!l || !l->grid)return;
+    GList *rows=gtk_container_get_children(GTK_CONTAINER(l->grid));
+    for(GList *it=rows;it;it=it->next){
+        GtkWidget *tile=gtk_bin_get_child(GTK_BIN(it->data));
+        if(GPOINTER_TO_INT(g_object_get_data(G_OBJECT(tile),"category"))==2)
+            gtk_widget_destroy(it->data);
+    }
+    g_list_free(rows);
+    add_linux_tiles(l);
+    gtk_widget_show_all(l->grid);
+    filter_apps(NULL,l);
+}
+
 static void main_menu(GtkWidget *button,Panel *p) {
     if(p->launcher){gtk_widget_hide(p->launcher);return;}
     if(p->notification_popup)gtk_widget_hide(p->notification_popup);
+    action("linux-catalog");
     Launcher *l=g_new0(Launcher,1);
     l->panel=p; l->popup=gtk_window_new(GTK_WINDOW_TOPLEVEL);
     p->launcher=l->popup;
@@ -244,15 +273,7 @@ static void main_menu(GtkWidget *button,Panel *p) {
         }
         g_strfreev(lines);g_free(data);data=NULL;
     }
-    if(g_file_get_contents("run/ubuntu-apps",&data,NULL,NULL)){
-        gchar **lines=g_strsplit(data,"\n",-1);
-        for(int i=0;lines[i];i++){
-            gchar **f=g_strsplit(lines[i],"\t",3);
-            if(f[0] && f[1] && *f[1]){gchar *id=g_strconcat("linux-",f[1],NULL);app_tile(l,f[0],id,f[2],2,id);g_free(id);}
-            g_strfreev(f);
-        }
-        g_strfreev(lines);g_free(data);
-    }
+    add_linux_tiles(l);
     row=gtk_box_new(GTK_ORIENTATION_HORIZONTAL,6);
     GtkWidget *settings=gtk_button_new_with_label(T("全局设置"));
     int gear_size=(16*p->scale+50)/100;

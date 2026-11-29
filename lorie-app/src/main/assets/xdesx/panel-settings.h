@@ -219,6 +219,13 @@ static void bring_back(GtkButton *b,Panel *p) {
 }
 #include "panel-mac.h"
 #include "panel-linux.h"
+static void update_storage(Panel *p) {
+    g_autofree gchar *state=NULL;
+    gboolean known=g_file_get_contents("run/ubuntu-storage",&state,NULL,NULL);
+    gboolean granted=known && !g_strcmp0(state,"1");
+    gtk_label_set_text(GTK_LABEL(p->storage_status),!known?T("正在读取授权状态"):granted?T("已开启"):T("未开启"));
+    gtk_button_set_label(GTK_BUTTON(p->storage_button),granted?T("修改授权"):T("开启授权"));
+}
 static void update_ubuntu_controls(Panel *p) {
     gchar *state=NULL;
     g_file_get_contents("run/ubuntu-state",&state,NULL,NULL);
@@ -231,6 +238,7 @@ static void update_ubuntu_controls(Panel *p) {
     gtk_button_set_label(GTK_BUTTON(p->ubuntu_action),downloading?T("取消下载"):ready?T("刷新 Linux 应用列表"):paused?T("继续下载"):T("安装 Ubuntu 核心"));
     gtk_widget_set_sensitive(p->ubuntu_action,state && !busy);
     g_object_set_data(G_OBJECT(p->ubuntu_action),"action",downloading?"linux-cancel":ready?"linux-refresh":"linux-install");
+    gtk_widget_set_visible(p->ubuntu_restart,ready);
     gtk_widget_set_sensitive(p->ubuntu_manage,ready);
     LinuxControls *c=linux_controls(p);
     if(c){
@@ -247,15 +255,16 @@ static void update_setting_values(Panel *p) {
     gtk_label_set_text(GTK_LABEL(p->count_label),text);g_free(text);
 }
 static void confirm_linux(GtkButton *button,Panel *p) {
-    gboolean removing=!strcmp(g_object_get_data(G_OBJECT(button),"action"),"linux-remove");
+    const char *op=g_object_get_data(G_OBJECT(button),"action");
+    gboolean removing=!strcmp(op,"linux-remove"), restarting=!strcmp(op,"linux-restart");
     GtkWidget *dialog=gtk_message_dialog_new(GTK_WINDOW(p->settings),GTK_DIALOG_MODAL|GTK_DIALOG_DESTROY_WITH_PARENT,
-        GTK_MESSAGE_QUESTION,GTK_BUTTONS_NONE,"%s",removing?T("删除 Ubuntu 应用环境？"):T("重置 Ubuntu 系统？"));
+        GTK_MESSAGE_QUESTION,GTK_BUTTONS_NONE,"%s",restarting?T("重启 Ubuntu？"):removing?T("删除 Ubuntu 应用环境？"):T("重置 Ubuntu 系统？"));
     gtk_widget_set_name(dialog,"xdesx-settings");
-    gtk_message_dialog_format_secondary_text(GTK_MESSAGE_DIALOG(dialog),"%s",removing?
+    gtk_message_dialog_format_secondary_text(GTK_MESSAGE_DIALOG(dialog),"%s",restarting?T("所有打开的 Linux 应用将关闭，请先保存工作。安卓和 Mac 窗口会保留。"):removing?
         T("将关闭 Linux 应用，删除系统、主目录中的文件和已下载的镜像。"):T("将关闭 Linux 应用并重新安装系统。保留主目录中的文件，已安装的软件需要重新安装。"));
-    gtk_dialog_add_buttons(GTK_DIALOG(dialog),T("取消"),GTK_RESPONSE_CANCEL,removing?T("删除"):T("重置"),GTK_RESPONSE_ACCEPT,NULL);
+    gtk_dialog_add_buttons(GTK_DIALOG(dialog),T("取消"),GTK_RESPONSE_CANCEL,restarting?T("重启 Ubuntu"):removing?T("删除"):T("重置"),GTK_RESPONSE_ACCEPT,NULL);
     gtk_dialog_set_default_response(GTK_DIALOG(dialog),GTK_RESPONSE_CANCEL);
-    if(gtk_dialog_run(GTK_DIALOG(dialog))==GTK_RESPONSE_ACCEPT) action(removing?"linux-remove":"linux-reset");
+    if(gtk_dialog_run(GTK_DIALOG(dialog))==GTK_RESPONSE_ACCEPT) action(op);
     gtk_widget_destroy(dialog);
 }
 static void settings_contents(Panel *p) {
@@ -311,14 +320,25 @@ static void settings_contents(Panel *p) {
     view=settings_card(linux_page);
     GtkWidget *shared_hint=notification_label(T("共享文件：Ubuntu 在 /mnt/xdesx 保存，安卓在系统文件选择器中打开 xdesx。卸载前请另存需要保留的文件。"));
     gtk_box_pack_start(GTK_BOX(view),shared_hint,FALSE,FALSE,0);
-    GtkWidget *storage=notify_button(T("手机存储"),"linux-storage");
-    gtk_widget_set_halign(storage,GTK_ALIGN_START);
-    gtk_box_pack_start(GTK_BOX(view),storage,FALSE,FALSE,0);
-    gtk_box_pack_start(GTK_BOX(view),notification_label(T("允许 Ubuntu 应用和 SSH 会话读取、修改和删除手机公共文件。更改授权后，请重启 Ubuntu 会话和已开启的 SSH 服务，然后打开 /mnt/phone。需要图形文件管理器时，可在 Ubuntu 终端运行 sudo apt install thunar。")),FALSE,FALSE,0);
+    GtkWidget *storage_card=settings_card(linux_page);
+    gtk_box_pack_start(GTK_BOX(storage_card),notification_label(T("手机存储")),FALSE,FALSE,0);
+    p->storage_status=notification_label("");
+    gtk_box_pack_start(GTK_BOX(storage_card),p->storage_status,FALSE,FALSE,0);
+    p->storage_button=notify_button("","linux-storage");
+    gtk_widget_set_halign(p->storage_button,GTK_ALIGN_START);
+    gtk_box_pack_start(GTK_BOX(storage_card),p->storage_button,FALSE,FALSE,0);
+    update_storage(p);
+    gtk_box_pack_start(GTK_BOX(storage_card),notification_label(T("允许 Ubuntu 应用和 SSH 会话读取、修改和删除手机公共文件。更改授权后，请重启 Ubuntu 会话和已开启的 SSH 服务，然后打开 /mnt/phone。Thunar 删除的文件可能无法恢复。安装文件管理器：sudo apt install thunar。")),FALSE,FALSE,0);
     p->ubuntu_status=gtk_label_new(NULL);
     gtk_label_set_line_wrap(GTK_LABEL(p->ubuntu_status),TRUE);
     gtk_box_pack_start(GTK_BOX(view),p->ubuntu_status,FALSE,FALSE,0);
     gtk_label_set_xalign(GTK_LABEL(p->ubuntu_status),0);
+    p->ubuntu_restart=gtk_button_new_with_label(T("重启 Ubuntu"));
+    gtk_widget_set_no_show_all(p->ubuntu_restart,TRUE);
+    gtk_widget_set_halign(p->ubuntu_restart,GTK_ALIGN_START);
+    g_object_set_data(G_OBJECT(p->ubuntu_restart),"action","linux-restart");
+    g_signal_connect(p->ubuntu_restart,"clicked",G_CALLBACK(confirm_linux),p);
+    gtk_box_pack_start(GTK_BOX(view),p->ubuntu_restart,FALSE,FALSE,0);
     p->ubuntu_action=gtk_button_new();
     gtk_widget_set_halign(p->ubuntu_action,GTK_ALIGN_START);
     g_signal_connect(p->ubuntu_action,"clicked",G_CALLBACK(selected),NULL);
