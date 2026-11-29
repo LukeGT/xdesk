@@ -1,3 +1,5 @@
+#include "panel-combo.h"
+
 /* Draw the category marks with Cairo so the bundled desktop needs no icon theme. */
 static gboolean category_mark(GtkWidget *widget,cairo_t *cr,gpointer data) {
     const char *id=data;
@@ -154,7 +156,7 @@ static GtkWidget *choice_card(GtkWidget *page,const char *label,const char *verb
     SettingChoices *c=g_object_new(setting_choices_get_type(),NULL);
     c->current=current;
     GtkListStore *model=gtk_list_store_new(3,G_TYPE_STRING,G_TYPE_INT,G_TYPE_STRING);
-    c->combo=gtk_combo_box_new_with_model(GTK_TREE_MODEL(model));
+    c->combo=settings_combo(gtk_combo_box_new_with_model(GTK_TREE_MODEL(model)));
     GtkCellRenderer *text=gtk_cell_renderer_text_new();
     g_object_set(text,"ellipsize",PANGO_ELLIPSIZE_END,"max-width-chars",28,NULL);
     gtk_cell_layout_pack_start(GTK_CELL_LAYOUT(c->combo),text,TRUE);

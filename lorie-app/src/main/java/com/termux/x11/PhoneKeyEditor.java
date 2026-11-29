@@ -29,7 +29,7 @@ final class PhoneKeyEditor {
         this.keys=keys;
         this.ink=ink;
         this.card=card;
-        accent=dark?0xff97b9ff:0xff365da0;
+        accent=dark?0xffadc6ff:0xff375e9d;
         active=new Section(parent,activeTitle,true);
         available=new Section(parent,availableTitle,false);
     }

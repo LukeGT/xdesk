@@ -156,11 +156,11 @@ final class XdesxPhoneControls {
     }
 
     private int dp(int value) { return Math.round(host.getResources().getDisplayMetrics().density * value); }
-    private int ink() { return dark ? 0xfff2f3f5 : 0xff20232a; }
-    private int muted() { return dark ? 0xffb7bac4 : 0xff555c69; }
-    private int surface() { return dark ? 0xff222326 : 0xfff2f3f6; }
-    private int card() { return dark ? 0xff303136 : Color.WHITE; }
-    private int danger() { return dark ? 0xffff928c : 0xffad302e; }
+    private int ink() { return dark ? 0xffe2e2e9 : 0xff191b20; }
+    private int muted() { return dark ? 0xffc4c6d0 : 0xff444751; }
+    private int surface() { return dark ? 0xff111318 : 0xfff9f9ff; }
+    private int card() { return dark ? 0xff1e2025 : 0xffededf4; }
+    private int danger() { return dark ? 0xffffb4ab : 0xffba1a1a; }
     private String text(int id) { return labels.getString(id); }
     private String interval(int n) {
         return n == 0 ? text(R.string.xu_pad_never) : labels.getString(R.string.xu_pad_minutes, n);
@@ -274,18 +274,18 @@ final class XdesxPhoneControls {
         ScrollView scroller = new ScrollView(host);
         scroller.setFillViewport(false);
         scroller.setVerticalScrollBarEnabled(false);
-        scroller.setBackground(shape(surface(), 20));
+        scroller.setBackground(shape(surface(), 28));
         scroller.setClipToOutline(true);
         LinearLayout body = new LinearLayout(host);
         body.setOrientation(LinearLayout.VERTICAL);
-        body.setPadding(dp(16),dp(10),dp(16),dp(16));
+        body.setPadding(dp(20),dp(16),dp(20),dp(20));
         scroller.addView(body);
         LinearLayout header = new LinearLayout(host);
         header.setGravity(Gravity.CENTER_VERTICAL);
         body.addView(header, MATCH, WRAP);
         int title = page == Page.END ? R.string.xu_end_the_desktop_session :
                 page == Page.KEYS ? R.string.xu_customize_keys : page == Page.TIMEOUT ? R.string.xu_pad_dim : R.string.xu_desktop_controls;
-        TextView heading = label(text(title), 21, ink(), true);
+        TextView heading = label(text(title), 24, ink(), false);
         heading.setAccessibilityHeading(true);
         header.addView(heading, new LinearLayout.LayoutParams(0, WRAP, 1));
         boolean back = page == Page.TIMEOUT || page == Page.KEYS;
@@ -298,7 +298,7 @@ final class XdesxPhoneControls {
         header.addView(close, dp(48), dp(48));
         if (page == Page.KEYS) {
             scroller.removeView(body);
-            body.setBackground(shape(surface(),20));
+            body.setBackground(shape(surface(),28));
             body.addView(label(text(R.string.xu_key_gesture),14,muted(),false));
             new PhoneKeyEditor(host,functionKeys,body,text(R.string.xu_visible_keys),text(R.string.xu_candidate_keys),ink(),card(),dark);
             sheet.setContentView(body);
@@ -347,12 +347,13 @@ final class XdesxPhoneControls {
         LinearLayout row = new LinearLayout(host);
         row.setGravity(Gravity.CENTER_VERTICAL);
         row.setPadding(dp(14),dp(8),dp(14),dp(8));
-        row.setMinimumHeight(dp(52));
-        row.setBackground(ripple(card(),12));
+        row.setMinimumHeight(dp(56));
+        boolean selected = page == Page.TIMEOUT && image == R.drawable.xu_pad_check;
+        row.setBackground(ripple(selected ? (dark ? 0xff30476a : 0xffd7e3ff) : card(),16));
         TextView name = label(title,16,color,false);
         name.setGravity(Gravity.CENTER_VERTICAL);
         if (image != 0) {
-            name.setCompoundDrawablesRelative(icon(image,color,20),null,null,null);
+            name.setCompoundDrawablesRelative(icon(image,destructive ? danger() : (dark ? 0xffadc6ff : 0xff375e9d),24),null,null,null);
             name.setCompoundDrawablePadding(dp(12));
         } else if (page == Page.TIMEOUT) name.setPaddingRelative(dp(32),0,0,0);
         row.addView(name,new LinearLayout.LayoutParams(0,WRAP,1));
@@ -361,7 +362,7 @@ final class XdesxPhoneControls {
         row.setFocusable(true);
         row.setOnClickListener(v -> click.run());
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(MATCH,WRAP);
-        lp.topMargin = dp(5);
+        lp.topMargin = dp(4);
         parent.addView(row,lp);
         return row;
     }

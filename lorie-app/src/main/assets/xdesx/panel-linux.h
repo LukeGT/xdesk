@@ -123,7 +123,7 @@ static GtkWidget *region_field(GtkWidget *card,const char *name,GtkWidget *combo
     gtk_label_set_mnemonic_widget(GTK_LABEL(label),combo);
     gtk_box_pack_start(GTK_BOX(card),label,FALSE,FALSE,0);
     gtk_box_pack_start(GTK_BOX(card),combo,FALSE,FALSE,0);
-    return combo;
+    return settings_combo(combo);
 }
 
 static gboolean time_zone_matches(GtkEntryCompletion *completion,const gchar *key,GtkTreeIter *iter,gpointer unused) {

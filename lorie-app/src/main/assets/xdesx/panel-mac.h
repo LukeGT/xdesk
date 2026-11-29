@@ -18,7 +18,7 @@ static void edit_mac(GtkButton *button,Panel *p) {
     gtk_container_set_border_width(GTK_CONTAINER(grid),18);
     gtk_container_add(GTK_CONTAINER(gtk_dialog_get_content_area(GTK_DIALOG(d))),GTK_WIDGET(grid));
     GtkWidget *name=mac_field(grid,0,T("设备名称"),v[1]),*host=mac_field(grid,1,T("Mac 地址"),v[2]),*account=mac_field(grid,2,T("账户"),v[3]);
-    GtkWidget *scale=gtk_combo_box_text_new();
+    GtkWidget *scale=settings_combo(gtk_combo_box_text_new());
     const char *tiers[]={T("跟随桌面"),"1.33×","2×","1×"};
     for(int i=0;i<4;i++) gtk_combo_box_text_append_text(GTK_COMBO_BOX_TEXT(scale),tiers[i]);
     gtk_combo_box_set_active(GTK_COMBO_BOX(scale),CLAMP(atoi(v[4]),0,3));

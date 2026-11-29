@@ -1,8 +1,10 @@
 <resources>
     <style name="XdesxController" parent="@android:style/Theme.Material.NoActionBar">
+        <item name="android:colorAccent">#adc6ff</item>
         <item name="android:fontFamily">@font/xdesx_sans</item>
     </style>
     <style name="XdesxControllerLight" parent="@android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:colorAccent">#375e9d</item>
         <item name="android:fontFamily">@font/xdesx_sans</item>
     </style>
     <style name="XdesxFullScreen" parent="@android:style/Theme.Material.NoActionBar.Fullscreen">

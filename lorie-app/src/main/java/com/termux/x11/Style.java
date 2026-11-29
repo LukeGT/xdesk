@@ -52,23 +52,23 @@ final class Style {
 
     static void applyAppearance(boolean night) {
         dark = night;
-        BACKGROUND = night ? 0xFF0B0D10 : 0xFFF2F3F6;
-        SURFACE = night ? 0xFF15181D : 0xFFFFFFFF;
-        SURFACE_RAISED = night ? 0xFF21252C : 0xFFE8EAEE;
+        BACKGROUND = night ? 0xFF111318 : 0xFFF9F9FF;
+        SURFACE = night ? 0xFF1E2025 : 0xFFEDEDF4;
+        SURFACE_RAISED = night ? 0xFF292B31 : 0xFFE3E3EA;
         LINE = night ? 0xFF242931 : 0xFFD2D5DB;
         RIPPLE = night ? 0x33FFFFFF : 0x20000000;
-        TEXT = night ? 0xFFE8ECF1 : 0xFF20232A;
-        TEXT_DIM = night ? 0xFF8D97A3 : 0xFF515967;
+        TEXT = night ? 0xFFE2E2E9 : 0xFF191B20;
+        TEXT_DIM = night ? 0xFFC4C6D0 : 0xFF444751;
         TEXT_SOFT = night ? 0xFFC9D0D8 : 0xFF394251;
         FAINT = night ? 0xFF919BA8 : 0xFF5F6877;
         SHELL_ROW = night ? 0x0DFFFFFF : 0x0D000000;
         SHELL_TILE = night ? 0x0FFFFFFF : 0x10000000;
-        ACCENT = night ? 0xFF3D7EF5 : 0xFF265EAA;
-        ACCENT_2 = night ? 0xFF7FABFA : 0xFF245893;
-        ACCENT_SOFT = night ? 0x293D7EF5 : 0x20265EAA;
+        ACCENT = night ? 0xFFADC6FF : 0xFF375E9D;
+        ACCENT_2 = night ? 0xFFADC6FF : 0xFF375E9D;
+        ACCENT_SOFT = night ? 0xFF30476A : 0xFFD7E3FF;
         OK = night ? 0xFF3FCF7F : 0xFF187044;
         WARN = night ? 0xFFF0883E : 0xFF914200;
-        DANGER = night ? 0xFFE5534B : 0xFFAF332D;
+        DANGER = night ? 0xFFFFB4AB : 0xFFBA1A1A;
         SHELL = night ? 0xE011141A : 0xF5F2F3F6;
         SHELL_LINE = night ? 0x14FFFFFF : 0x24000000;
         MAC = night ? 0xFF8DB8FF : 0xFF315E9B;
@@ -83,7 +83,7 @@ final class Style {
     }
 
     static int buttonText(int background) {
-        return background == ACCENT || background == DANGER ? Color.WHITE : background == STOP ? ON_STOP : TEXT;
+        return background == ACCENT || background == DANGER ? (dark ? 0xFF191B20 : Color.WHITE) : background == STOP ? ON_STOP : TEXT;
     }
 
     /** 间距，单位 dp。 */
