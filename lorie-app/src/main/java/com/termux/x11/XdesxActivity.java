@@ -978,6 +978,13 @@ public final class XdesxActivity extends Activity implements DisplayManager.Disp
             }catch(RemoteException e){error(e.toString());return;}
             desktopNative=false;
         }
+        if (phoneMode && injector!=null) {
+            MainActivity host=MainActivity.getInstance("");
+            if (host!=null && !host.isFinishing() && !host.isDestroyed() && host.getDisplay()!=null
+                    && host.getDisplay().getDisplayId()==Display.DEFAULT_DISPLAY) try {
+                injector.movePhoneDesktop(Display.DEFAULT_DISPLAY,d.getDisplayId(),host.getTaskId());
+            } catch(RemoteException e){Log.w("XDesX","reattach desktop host",e);}
+        }
         external=d.getDisplayId();
         ((XdesxApp)getApplication()).activeDesktopDisplay=external;
         if(external==WirelessDisplay.displayId())castDisplay=external;
@@ -1307,12 +1314,12 @@ public final class XdesxActivity extends Activity implements DisplayManager.Disp
             syncDesktopKeys();refreshPhoneControls();place();
         } else if (external==id && !isFinishing() && !isDestroyed()) {
             if (switching) return; // The transition callback rechecks its captured output.
+            releasePhoneKeys(-1);
+            if (functionKeys!=null) functionKeys.release();
             if (fullWindow!=null) {
                 fullWindow.outputRemoved(id);
                 fullWindow=null;
             }
-            releasePhoneKeys(-1);
-            if (functionKeys!=null) functionKeys.release();
             closeToolbar();
             gamePassthrough=false;
             external=Display.INVALID_DISPLAY;
@@ -1524,7 +1531,7 @@ public final class XdesxActivity extends Activity implements DisplayManager.Disp
         XdesxWindow target=phoneInputTarget();
         if (target!=null && !target.mac() && injector!=null) {
             try {
-                int mode=injector.xdesxTogglePhoneIme(target.displayId());
+                int mode=injector.xdesxRequestPhoneIme(target.displayId());
                 if (mode>=0) return;
             } catch (RemoteException e) { Log.w("XDesX","place phone keyboard",e); }
             // The Android editor owns composition. Do not bind its password or composing

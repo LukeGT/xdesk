@@ -129,7 +129,7 @@ interface IInjector {
     oneway void xdesxWindowInput(int display, int width, int height, int op, int x, int y) = 61;
     oneway void xdesxWindowFocus(int display, boolean focused) = 70;
     oneway void xdesxWindowText(int display, String text) = 71;
-    int xdesxTogglePhoneIme(int window) = 72;
+    int xdesxRequestPhoneIme(int window) = 72;
     void xdesxRestorePhoneIme() = 73;
     String desktopNightMode(String mode) = 69;
     boolean selectDesktopIme(String id) = 74;

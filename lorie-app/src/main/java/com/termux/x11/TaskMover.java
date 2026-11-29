@@ -156,6 +156,21 @@ final class TaskMover {
         } catch (ReflectiveOperationException | RuntimeException e) { Log.w(TAG,"close owned task "+id,e); }
     }
 
+    static boolean returnDesktopHost(int target, String pkg, int task) {
+        try {
+            Object atm=taskManager();
+            for (Object info:(List<?>)atm.getClass().getMethod("getAllRootTaskInfosOnDisplay",int.class).invoke(atm,PHONE_DISPLAY)) {
+                ComponentName base=(ComponentName)info.getClass().getField("baseActivity").get(info);
+                if (info.getClass().getField("taskId").getInt(info)==task && base!=null &&
+                        pkg.equals(base.getPackageName()) && "com.termux.x11.MainActivity".equals(base.getClassName())) {
+                    atm.getClass().getMethod("moveRootTaskToDisplay",int.class,int.class).invoke(atm,task,target);
+                    return true;
+                }
+            }
+        } catch (ReflectiveOperationException | RuntimeException e) {Log.w(TAG,"reattach X desktop host",e);}
+        return false;
+    }
+
     static int moveWindowTask(int source, int target, String pkg, int expected) {
         try {
             Object atm=taskManager();

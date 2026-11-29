@@ -900,7 +900,7 @@ public class InjectorService extends IInjector.Stub {
     // Both IDs are private to this desktop session. A fullscreen task retains its original window ID.
     private int phoneImeDisplay = -1;
 
-    @Override public int xdesxTogglePhoneIme(int window) {
+    @Override public int xdesxRequestPhoneIme(int window) {
         synchronized (appDisplays) {
             VirtualDisplay vd = appDisplays.get(window);
             if (sessionOver || injector == null || vd == null || !vd.getDisplay().getName().startsWith("XDesX ")
@@ -1033,9 +1033,15 @@ public class InjectorService extends IInjector.Stub {
     }
     @Override public boolean movePhoneDesktop(int source,int target,int task) {
         synchronized(appDisplays) {
+            if (sessionOver || task<0 || xdesxFullscreenWindow>=0) return false;
+            if (source==android.view.Display.DEFAULT_DISPLAY) {
+                VirtualDisplay phone=appDisplays.get(target);
+                return phone!=null && AppDisplay.PHONE_DESKTOP.equals(phone.getDisplay().getName())
+                        && TaskMover.returnDesktopHost(target,ownPackage,task);
+            }
             VirtualDisplay phone=appDisplays.get(source);
-            if (sessionOver || !(phone!=null ? AppDisplay.PHONE_DESKTOP.equals(phone.getDisplay().getName()) : source>0 && source==desktopTarget)
-                    || target<=0 || appDisplays.containsKey(target) || task<0 || xdesxFullscreenWindow>=0) return false;
+            if (!(phone!=null ? AppDisplay.PHONE_DESKTOP.equals(phone.getDisplay().getName()) : source>0 && source==desktopTarget)
+                    || target<=0 || appDisplays.containsKey(target)) return false;
             return TaskMover.moveWindowTask(source,target,ownPackage,task)==task;
         }
     }
