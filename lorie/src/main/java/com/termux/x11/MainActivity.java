@@ -206,7 +206,11 @@ public class MainActivity extends AppCompatActivity {
     private boolean onAllowedDisplay() {
         Display d = getDisplay();
         IntPredicate allowed = displayAllowed;
-        if (allowed == null || (d != null && allowed.test(d.getDisplayId())))
+        // xdesx presents X inside the controller's SurfaceView on a private display.
+        // Android may reparent this viewer to display 0 before the HDMI removal callback.
+        boolean misplacedViewer = getIntent().getBooleanExtra("xdesx_quiet", false)
+                && d != null && d.getDisplayId() == Display.DEFAULT_DISPLAY;
+        if (!misplacedViewer && (allowed == null || (d != null && allowed.test(d.getDisplayId()))))
             return true;
         Log.w("MainActivity", "closing, not allowed on display " + (d != null ? d.getDisplayId() : "null"));
         finish();
@@ -1057,7 +1061,7 @@ public class MainActivity extends AppCompatActivity {
     @Override
     public void onResume() {
         super.onResume();
-        if (redirected)
+        if (redirected || (getIntent().getBooleanExtra("xdesx_quiet", false) && !onAllowedDisplay()))
             return;
 
         app.onActivityResumed(this);

@@ -1332,8 +1332,10 @@ public final class XdesxActivity extends Activity implements DisplayManager.Disp
             refreshPhoneControls();
             if (output()!=null) place();
             else if (id!=phoneDisplay) {
-                if (!phoneResumed) showPhoneController();
                 startPhoneDesktop();
+                // RESUMED does not imply that our controller is the top task on display 0.
+                // Raise it so its SurfaceView can attach even when the outgoing viewer was on top.
+                showPhoneController();
             }
             else {
                 phoneDisplay=Display.INVALID_DISPLAY;
