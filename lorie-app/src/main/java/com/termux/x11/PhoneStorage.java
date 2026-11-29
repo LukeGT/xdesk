@@ -14,8 +14,13 @@ import java.util.List;
 
 /** Storage remains owned by Android. Burrow maps it for the lifetime of each new guest process tree. */
 final class PhoneStorage {
+    /** Whether Android granted all files access, which the binding needs. */
+    static boolean granted() {
+        return Environment.isExternalStorageManager();
+    }
+
     static boolean bind(List<String> cmd, File rootfs) {
-        if (!Environment.isExternalStorageManager() ||
+        if (!granted() ||
                 !Environment.MEDIA_MOUNTED.equals(Environment.getExternalStorageState())) return false;
         File shared = Environment.getExternalStorageDirectory();
         File target = new File(rootfs, "mnt/phone");

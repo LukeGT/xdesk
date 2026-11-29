@@ -50,9 +50,20 @@ final class BuiltinLinuxPage {
         fill();
         measure();
         dialog = s.page(c.getString(R.string.xd_bl_title), content);
-        dialog.setOnDismissListener(x -> bl.removeListener(l));
+        // Back from Android's all files access page: the page shows the new state (it has no onResume of its own)
+        final android.view.ViewTreeObserver.OnWindowFocusChangeListener back = has -> {
+            if (has && manage && storageSeen != null && storageSeen != PhoneStorage.granted()) fill();
+        };
+        content.getViewTreeObserver().addOnWindowFocusChangeListener(back);
+        dialog.setOnDismissListener(x -> {
+            bl.removeListener(l);
+            if (content.getViewTreeObserver().isAlive()) content.getViewTreeObserver().removeOnWindowFocusChangeListener(back);
+        });
         return dialog;
     }
+
+    /** All files access as the page last showed it, or null before the device page was filled. */
+    private Boolean storageSeen;
 
     private void measure() {
         new Thread(() -> {
@@ -136,8 +147,10 @@ final class BuiltinLinuxPage {
         DeviceSettings.phoneImeSection(c, content, Devices.LINUX + Devices.BUILTIN);
 
         LinearLayout storage = s.section(content, c.getString(R.string.xd_phone_storage_title));
+        storageSeen = PhoneStorage.granted();
         s.linkRow(storage, c.getString(R.string.xd_phone_storage_title), c.getString(R.string.xd_phone_storage_note),
-                "", () -> PhoneStorage.settings(c));
+                c.getString(storageSeen ? R.string.xd_phone_storage_on : R.string.xd_phone_storage_off),
+                () -> PhoneStorage.settings(c));
 
         fillSsh();
 

@@ -492,6 +492,14 @@ final class BuiltinLinux {
         }
     }
 
+    /**
+     * The scripts that run the user's own programs (the desktop, programs opened as apps, SSH) see the phone's storage
+     * once it is granted. The system's upkeep (xdesk-update runs apt as root), bench and debug do not need it.
+     */
+    private static final java.util.Set<String> PHONE_STORAGE_SCRIPTS = new java.util.HashSet<>(java.util.Arrays.asList(
+        "/usr/local/bin/xdesk-session", "/usr/local/bin/xdesk-launch", "/usr/local/bin/xdesk-desktop",
+        "/usr/local/bin/xdesk-sshd"));
+
     /** The command line that runs a shell script inside the container, with the session's environment. */
     private List<String> containerCmd(String script, String... env) {
         List<String> cmd = new ArrayList<>();
@@ -504,7 +512,7 @@ final class BuiltinLinux {
         // The home XDesk keeps (a reset leaves it) is the user xdesk's; root's own /root is the system's
         new File(rootfs, "home/xdesk").mkdirs();  // the binding's place, in a system from before too
         cmd.add("-b"); cmd.add(home.getPath() + ":/home/xdesk");
-        boolean phoneStorage = PhoneStorage.bind(cmd, rootfs);
+        boolean phoneStorage = PHONE_STORAGE_SCRIPTS.contains(script) && PhoneStorage.bind(cmd, rootfs);
         cmd.add("-w"); cmd.add("/root");
         cmd.add("--");
         cmd.add("/usr/bin/env"); cmd.add("-i");
