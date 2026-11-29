@@ -1005,14 +1005,15 @@ public final class XdesxActivity extends Activity implements DisplayManager.Disp
         startActivity(new Intent(this,MainActivity.class).putExtra("xdesx_quiet",true).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK|Intent.FLAG_ACTIVITY_NO_ANIMATION),opts.toBundle());
         mouse.postDelayed(() -> {
             if(isDestroyed() || isFinishing() || external!=d.getDisplayId()) return;
-            showPhoneController();
+            if (!phoneResumed || !hasWindowFocus()) showPhoneController();
             capture();
         },400);
     }
     private void showPhoneController() {
-        ActivityOptions phone=ActivityOptions.makeBasic();
+        ActivityOptions phone=ActivityOptions.makeCustomAnimation(this,0,0);
         phone.setLaunchDisplayId(Display.DEFAULT_DISPLAY);
-        startActivity(new Intent(this,XdesxActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK|Intent.FLAG_ACTIVITY_REORDER_TO_FRONT),phone.toBundle());
+        startActivity(new Intent(this,XdesxActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK
+                |Intent.FLAG_ACTIVITY_REORDER_TO_FRONT|Intent.FLAG_ACTIVITY_NO_ANIMATION),phone.toBundle());
     }
     private void hidePhoneDesktop(boolean moved) {
         leavePhoneRequested=false;

@@ -214,6 +214,7 @@ public class MainActivity extends AppCompatActivity {
             return true;
         Log.w("MainActivity", "closing, not allowed on display " + (d != null ? d.getDisplayId() : "null"));
         finish();
+        if (misplacedViewer) overridePendingTransition(0, 0);
         return false;
     }
 
