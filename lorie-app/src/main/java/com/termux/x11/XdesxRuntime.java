@@ -159,7 +159,8 @@ final class XdesxRuntime {
         int scale=100;
         List<String> state=path("run/panel-state").isFile()?Files.readAllLines(path("run/panel-state").toPath()):Collections.emptyList();
         if(!state.isEmpty())scale=Integer.parseInt(state.get(0));
-        boolean dark=state.size()>3 && state.get(3).endsWith(" 1");
+        String[] options=state.size()>3 ? state.get(3).split(" ") : new String[0];
+        boolean dark=options.length>10 && "1".equals(options[10]);
         text("config/xfce4/xfconf/xfce-perchannel-xml/xfwm4.xml",
             "<channel name='xfwm4' version='1.0'><property name='general' type='empty'><property name='box_resize' type='bool' value='true'/>"+
             "<property name='theme' type='string' value='Xdesx"+(dark?"Dark":"")+scale+"'/>"+
