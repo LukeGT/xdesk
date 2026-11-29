@@ -1080,6 +1080,7 @@ public class InjectorService extends IInjector.Stub {
             if(desktopDevices!=null) return true;
             try {
                 desktopDevices=new FullscreenDevices(id);
+                routeEditorKeyboard(xdesxEditor);
                 desktopPad=new DesktopMouse();
                 desktopTarget=id;
                 desktopIme.place(id,true);
@@ -1482,6 +1483,14 @@ public class InjectorService extends IInjector.Stub {
         });
     }
 
+    // A new output creates a new physical keyboard route even when X focus did not change.
+    private void routeEditorKeyboard(int id) {
+        if (desktopDevices==null) return;
+        VirtualDisplay vd=appDisplays.get(id);
+        boolean androidEditor=vd!=null && !vd.getDisplay().getName().endsWith("/"+XdesxMacActivity.class.getName());
+        desktopDevices.keyboardEditor(androidEditor?id:-1);
+    }
+
     @Override public void xdesxWindowFocus(int id, boolean focused) {
         post(() -> {
             synchronized (appDisplays) {
@@ -1492,10 +1501,7 @@ public class InjectorService extends IInjector.Stub {
                         releaseWindowInput(xdesxEditor);
                         Log.i(TAG, "X editor focus: display " + id);
                     }
-                    if (desktopDevices!=null) {
-                        boolean mac=appDisplays.get(id).getDisplay().getName().endsWith("/"+XdesxMacActivity.class.getName());
-                        desktopDevices.keyboardEditor(mac?-1:id);
-                    }
+                    routeEditorKeyboard(id);
                     xdesxEditor = id;
                     injector.focus(id);
                 } else if (xdesxEditor == id) {
