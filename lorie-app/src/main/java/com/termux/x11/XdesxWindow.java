@@ -32,6 +32,7 @@ final class XdesxWindow {
     private final ICmdEntryInterface server;
     private final IInjector injector;
     private final String key, component, hostId;
+    private final int customDpi;
     private final Runnable finished, requestFullscreen;
     private final HandlerThread frames = new HandlerThread("xdesx-frames");
     private volatile ParcelFileDescriptor control;
@@ -127,7 +128,20 @@ final class XdesxWindow {
         if (hdmiFirst) c=c.substring(5);
         int marker=c.indexOf('#');
         component=marker<0?c:c.substring(0,marker);
+        customDpi=readCustomDpi();
         hostId=marker<0?null:c.substring(marker+1); requestFullscreen=fs; finished=f;
+    }
+    private int readCustomDpi() {
+        if (mac()) return 0;
+        int slash=component.indexOf('/'),profile=component.lastIndexOf('@');
+        if (slash<=0) return 0;
+        String id=component.substring(0,slash)+(profile>slash?component.substring(profile):"");
+        File path=new File(context.getFilesDir(),"xd/config/android-dpi/"+id);
+        if (!path.isFile()) return 0;
+        try {
+            int value=Integer.parseInt(new String(java.nio.file.Files.readAllBytes(path.toPath()),java.nio.charset.StandardCharsets.US_ASCII).trim());
+            return value>=96 && value<=640 ? value : 0;
+        } catch (IOException | NumberFormatException ignored) { return 0; }
     }
     void start() {
         frames.start();
@@ -175,11 +189,12 @@ final class XdesxWindow {
                         if (!mac() || !ScreenShareActivity.windowPointer(display,op,x,y))
                             injector.xdesxWindowInput(display,reader.getWidth(),reader.getHeight(),op,x,y);
                     } else if (op==6 || (op>=17 && op<=23) || (op>=33 && op<=39)) {
-                        // An already-active X window may have lost Android editor focus to the
-                        // phone keyboard or panel. Reassert it on a real click, never on hover.
+                        // Keep the X editor selected for phone input. Android receives ACTION_DOWN
+                        // on the target display and handles pointer focus itself. The Mac viewer
+                        // consumes the click here, so it still needs explicit display focus.
                         if (op==17) {
                             editorFocus(true);
-                            injector.xdesxWindowFocus(display,true);
+                            if (mac()) injector.xdesxWindowFocus(display,true);
                         }
                         if (!mac() || !ScreenShareActivity.windowPointer(display,op,x,y))
                             injector.xdesxWindowInput(display,reader.getWidth(),reader.getHeight(),op,x,y);
@@ -211,7 +226,7 @@ final class XdesxWindow {
     }
     private int dpi=160;
     synchronized void density(int value) {
-        dpi=value;
+        dpi=customDpi>0?customDpi:value;
         if (stopped || reader==null || display<0) return;
         try { injector.resizeVirtualDisplay(display,reader.getWidth(),reader.getHeight(),dpi,minimized?null:reader.getSurface()); }
         catch (RemoteException e) { Log.w("XDesX","window density",e); }

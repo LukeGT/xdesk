@@ -58,6 +58,42 @@ static void open_full_tile(GtkButton *button,GtkWidget *tile) {
     } else launch_window(id,FALSE,TRUE);
     gtk_widget_hide(l->popup);
 }
+static void edit_app_density(GtkButton *button,GtkWidget *tile) {
+    const char *identity=g_object_get_data(G_OBJECT(tile),"density-key");
+    g_autofree gchar *path=g_build_filename("config","android-dpi",identity,NULL);
+    g_autofree gchar *saved=NULL;
+    g_file_get_contents(path,&saved,NULL,NULL);
+    int value=saved?atoi(saved):0;
+    Launcher *l=g_object_get_data(G_OBJECT(tile),"launcher");
+    int desktop_dpi=(160*l->panel->scale+50)/100;
+    gtk_widget_hide(l->popup);
+    GtkWidget *dialog=gtk_dialog_new_with_buttons(T("应用显示大小"),NULL,GTK_DIALOG_MODAL,
+        T("取消"),GTK_RESPONSE_CANCEL,T("保存"),GTK_RESPONSE_OK,NULL);
+    gtk_widget_set_name(dialog,"xdesx-settings");
+    GtkWidget *box=gtk_dialog_get_content_area(GTK_DIALOG(dialog));
+    gtk_container_set_border_width(GTK_CONTAINER(box),14);
+    gtk_box_set_spacing(GTK_BOX(box),8);
+    GtkWidget *follow=gtk_check_button_new_with_label(T("跟随桌面缩放"));
+    GtkWidget *spin=gtk_spin_button_new_with_range(96,640,1);
+    gtk_spin_button_set_value(GTK_SPIN_BUTTON(spin),value>=96 && value<=640?value:desktop_dpi);
+    gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(follow),value<96 || value>640);
+    g_object_bind_property(follow,"active",spin,"sensitive",G_BINDING_SYNC_CREATE|G_BINDING_INVERT_BOOLEAN);
+    gtk_box_pack_start(GTK_BOX(box),follow,FALSE,FALSE,0);
+    GtkWidget *row=gtk_box_new(GTK_ORIENTATION_HORIZONTAL,8);
+    gtk_box_pack_start(GTK_BOX(row),gtk_label_new("DPI"),FALSE,FALSE,0);
+    gtk_box_pack_start(GTK_BOX(row),spin,TRUE,TRUE,0);
+    gtk_box_pack_start(GTK_BOX(box),row,FALSE,FALSE,0);
+    gtk_box_pack_start(GTK_BOX(box),gtk_label_new(T("关闭并重新打开此应用后生效。")),FALSE,FALSE,0);
+    gtk_widget_show_all(dialog);
+    if(gtk_dialog_run(GTK_DIALOG(dialog))==GTK_RESPONSE_OK){
+        gtk_spin_button_update(GTK_SPIN_BUTTON(spin));
+        int dpi=gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(follow))?0:gtk_spin_button_get_value_as_int(GTK_SPIN_BUTTON(spin));
+        char str[16];g_snprintf(str,sizeof(str),"%d",dpi);
+        if(g_mkdir_with_parents("config/android-dpi",0700)!=0 || !g_file_set_contents(path,str,-1,NULL))
+            g_warning("Could not save app DPI");
+    }
+    gtk_widget_destroy(dialog);
+}
 static gboolean favorite_menu(GtkWidget *tile,GdkEventButton *event,Launcher *l) {
     if(event->button!=3)return FALSE;
     GtkWidget *menu=gtk_popover_new(tile);
@@ -67,6 +103,11 @@ static gboolean favorite_menu(GtkWidget *tile,GdkEventButton *event,Launcher *l)
     GtkWidget *full=gtk_button_new_with_label(T("直接在外屏全屏打开"));
     gtk_box_pack_start(GTK_BOX(box),full,FALSE,FALSE,0);
     gtk_box_pack_start(GTK_BOX(box),b,FALSE,FALSE,0);
+    if(g_object_get_data(G_OBJECT(tile),"density-key")){
+        GtkWidget *density=gtk_button_new_with_label(T("应用显示大小"));
+        gtk_box_pack_start(GTK_BOX(box),density,FALSE,FALSE,0);
+        g_signal_connect(density,"clicked",G_CALLBACK(edit_app_density),tile);
+    }
     gtk_container_add(GTK_CONTAINER(menu),box);
     g_signal_connect(full,"clicked",G_CALLBACK(open_full_tile),tile);
     g_signal_connect(b,"clicked",G_CALLBACK(toggle_favorite),tile);
@@ -106,6 +147,12 @@ static void app_tile(Launcher *l,const char *name,const char *id,const char *ico
     g_object_set_data_full(G_OBJECT(tile),"app-id",g_strdup(id),g_free);
     g_object_set_data(G_OBJECT(tile),"category",GINT_TO_POINTER(category));
     g_object_set_data(G_OBJECT(tile),"launcher",l);
+    const char *slash=strchr(identity,'/');
+    if(category==1 && slash){
+        g_autofree gchar *pkg=g_strndup(identity,slash-identity);
+        const char *profile=strrchr(slash,'@');
+        g_object_set_data_full(G_OBJECT(tile),"density-key",g_strconcat(pkg,profile?profile:"",NULL),g_free);
+    }
     g_object_set_data_full(G_OBJECT(tile),"favorite-key",g_compute_checksum_for_string(G_CHECKSUM_SHA256,identity,-1),g_free);
     g_signal_connect(tile,"button-press-event",G_CALLBACK(favorite_menu),l);
     g_signal_connect(tile,"clicked",G_CALLBACK(open_tile),l);
