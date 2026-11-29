@@ -51,7 +51,7 @@
         <activity android:name="com.termux.x11.XdesxActivity" android:label="xdesx"
             android:theme="@style/XdesxController" android:exported="true"
             android:launchMode="singleTask" android:taskAffinity=".Xdesx"
-            android:windowSoftInputMode="stateAlwaysHidden"
+            android:windowSoftInputMode="stateUnchanged|adjustNothing"
             android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|touchscreen|keyboard|keyboardHidden|navigation|density|locale|layoutDirection|uiMode|colorMode">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN"/>
