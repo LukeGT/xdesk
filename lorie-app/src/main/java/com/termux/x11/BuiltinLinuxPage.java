@@ -135,6 +135,10 @@ final class BuiltinLinuxPage {
 
         DeviceSettings.phoneImeSection(c, content, Devices.LINUX + Devices.BUILTIN);
 
+        LinearLayout storage = s.section(content, c.getString(R.string.xd_phone_storage_title));
+        s.linkRow(storage, c.getString(R.string.xd_phone_storage_title), c.getString(R.string.xd_phone_storage_note),
+                "", () -> PhoneStorage.settings(c));
+
         fillSsh();
 
         LinearLayout keep = s.section(content, c.getString(R.string.xd_bl_upkeep));

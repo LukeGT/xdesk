@@ -86,4 +86,7 @@
     <string name="xd_bl_ssh_add">Add</string>
     <string name="xd_bl_ssh_bad_key">That is not a public key line (ssh-ed25519, ssh-rsa, ecdsa or a security key)</string>
     <string name="xd_bl_ssh_failed">SSH did not start</string>
+    <string name="xd_phone_storage_title">Phone storage</string>
+    <string name="xd_phone_storage_note">Allow Ubuntu apps and SSH sessions to read, change and delete files in shared phone storage. After changing access, restart Ubuntu and any SSH server to use /mnt/phone.</string>
+    <string name="xd_phone_storage_unavailable">Open Android Settings to manage all files access.</string>
 </resources>
