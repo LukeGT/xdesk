@@ -473,7 +473,7 @@ public final class XdesxActivity extends Activity implements DisplayManager.Disp
         column.setOrientation(side?android.widget.LinearLayout.HORIZONTAL:android.widget.LinearLayout.VERTICAL);
         // The rail is on a physical edge, independently of the phone language.
         column.setLayoutDirection(side?View.LAYOUT_DIRECTION_LTR:View.LAYOUT_DIRECTION_LOCALE);
-        int padVisibility=side && phoneMode ? View.GONE : View.VISIBLE;
+        int padVisibility=side && phoneMode && !carActive ? View.GONE : View.VISIBLE;
         if (padVisibility==View.GONE && pad.getVisibility()!=View.GONE) {
             pad.cancel();
             padCycle.finish(true);
@@ -495,7 +495,37 @@ public final class XdesxActivity extends Activity implements DisplayManager.Disp
         controls.placeToolbar(side,left,camera);
         if(functionKeys!=null)functionKeys.configure(bounds.width()>bounds.height(),panel.isDark());
     }
+    private boolean carActive;
+
+    void updateCarSurface() {
+        XdesxApp app = (XdesxApp)getApplication();
+        if (isFinishing() || isDestroyed() || injector == null || displays == null) return;
+        if (app.carSurface != null && app.carSurface.isValid() && output() == null && (external < 0 || external == phoneDisplay)) {
+            carActive = true;
+            phoneMode = true;
+            phoneViewport.cancelGestures();
+            phoneViewport.setVisibility(View.GONE);
+            sizePhoneScreen();
+            desktopSurface(app.carSurface, app.carWidth, app.carHeight);
+        } else if (carActive) {
+            touchPhoneScreen(MotionEvent.ACTION_CANCEL,0,0);
+            carActive = false;
+            if (!phoneMode) return;
+            try { if (phoneDisplay >= 0) injector.setVirtualDisplaySurface(phoneDisplay, null); }
+            catch (RemoteException e) { Log.w("XDesX","detach car surface",e); }
+            sizePhoneScreen();
+            phoneViewport.setVisibility(View.VISIBLE);
+            phoneScreen.requestLayout();
+        }
+    }
+
+    void carTouch(int action,float x,float y) {
+        if (carActive && phoneDesktopActive()) touchPhoneScreen(action,x,y);
+    }
     private void phoneSurface(Surface surface,int width,int height) {
+        if (!carActive) desktopSurface(surface,width,height);
+    }
+    private void desktopSurface(Surface surface,int width,int height) {
         if (!phoneMode || injector==null || isFinishing() || isDestroyed()) return;
         try {
             if (phoneDisplay<0) {
@@ -532,7 +562,9 @@ public final class XdesxActivity extends Activity implements DisplayManager.Disp
     }
 
     private boolean placePhonePointer(float x,float y) {
-        return input.warpToDisplayPoint(external,phoneScreen.getWidth(),phoneScreen.getHeight(),x,y);
+        XdesxApp app=(XdesxApp)getApplication();
+        return input.warpToDisplayPoint(external,carActive?app.carWidth:phoneScreen.getWidth(),
+                carActive?app.carHeight:phoneScreen.getHeight(),x,y);
     }
 
     private void movePhoneScroll(float dx,float dy) {
@@ -581,7 +613,7 @@ public final class XdesxActivity extends Activity implements DisplayManager.Disp
             if (next==null || isDestroyed()) return;
             try {
                 next.attach(fullscreenEvents,getPackageName());
-                injector=next; attachRotation(); ((XdesxApp)getApplication()).clipboardInjector(next); place(); routeDesktop(); syncDesktopKeys(); keyboardEnvironmentChanged();
+                injector=next; updateCarSurface(); attachRotation(); ((XdesxApp)getApplication()).clipboardInjector(next); place(); routeDesktop(); syncDesktopKeys(); keyboardEnvironmentChanged();
             } catch(RemoteException e) { error(e.toString()); }
         }
         public void onServiceDisconnected(ComponentName name) { injector = null; ((XdesxApp)getApplication()).clipboardInjector(null); syncDesktopKeys(); desktopNative=false;MainActivity.xdesxHardwareCursor(false);capture(); }
@@ -716,7 +748,7 @@ public final class XdesxActivity extends Activity implements DisplayManager.Disp
             public void surfaceDestroyed(SurfaceHolder h){
                 phoneViewport.cancelGestures();
                 if(screenPressed){input.button(1,false);screenPressed=false;}
-                if(phoneDisplay>=0 && injector!=null) try { injector.setVirtualDisplaySurface(phoneDisplay,null); }
+                if(!carActive && phoneDisplay>=0 && injector!=null) try { injector.setVirtualDisplaySurface(phoneDisplay,null); }
                 catch(RemoteException | RuntimeException e){Log.w("XDesX","detach phone surface",e);}
             }
         });
@@ -775,7 +807,7 @@ public final class XdesxActivity extends Activity implements DisplayManager.Disp
         functionKeys=new PhoneFunctionKeys(layout,pad,phoneViewport,this::functionKey,this::phoneText,getString(com.termux.x11.app.R.string.xu_move_keys));
         controls=new XdesxPhoneControls(this,column,functionKeys,new XdesxPhoneControls.Actions() {
             public boolean canStartPhoneDesktop(){return external<0 && !phoneMode && displays!=null && output()==null;}
-            public boolean usingPhoneDesktop(){return phoneMode;}
+            public boolean usingPhoneDesktop(){return phoneMode && !carActive;}
             public void startPhoneDesktop(){
                 if (phoneMode) {leavePhoneRequested=true; place();}
                 else XdesxActivity.this.startPhoneDesktop();
@@ -824,6 +856,7 @@ public final class XdesxActivity extends Activity implements DisplayManager.Disp
         sizePhoneScreen();
         displays = getSystemService(DisplayManager.class);
         cast=new XdesxCast(this,id->{castDisplay=id;place();});
+        ((XdesxApp)getApplication()).desktopController=this;
         displays.registerDisplayListener(this,null);
         devices=getSystemService(InputManager.class);
         devices.registerInputDeviceListener(this,settingsHandler);
@@ -1063,6 +1096,7 @@ public final class XdesxActivity extends Activity implements DisplayManager.Disp
         mouse.releaseMouse();
         mouse.releasePointerCapture();
         getWindow().getInsetsController().hide(WindowInsets.Type.ime());
+        carActive=false;
         phoneMode=false;
         sizePhoneScreen();
         external=-1;
@@ -1088,7 +1122,9 @@ public final class XdesxActivity extends Activity implements DisplayManager.Disp
         d.getRealSize(px);
         // VirtualDisplay.resize posts a display notification asynchronously. Its old dimensions
         // can still be visible here, especially on rotation. The surface is already laid out.
-        if (phoneMode && phoneScreen.getWidth()>0 && phoneScreen.getHeight()>0)
+        XdesxApp app=(XdesxApp)getApplication();
+        if (carActive && app.carWidth>0) px.set(app.carWidth,app.carHeight);
+        else if (phoneMode && phoneScreen.getWidth()>0 && phoneScreen.getHeight()>0)
             px.set(phoneScreen.getWidth(),phoneScreen.getHeight());
         return px;
     }
@@ -1622,6 +1658,7 @@ public final class XdesxActivity extends Activity implements DisplayManager.Disp
         if(notifications!=null) notifications.close();
         if(macProfiles!=null) macProfiles.close();
         if(panel!=null) panel.close();
+        if (((XdesxApp)getApplication()).desktopController==this) ((XdesxApp)getApplication()).desktopController=null;
         displays.unregisterDisplayListener(this);
         ((XdesxApp)getApplication()).phoneDesktopId=-1;
         devices.unregisterInputDeviceListener(this);

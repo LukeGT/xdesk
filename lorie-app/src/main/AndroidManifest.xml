@@ -117,8 +117,8 @@
             android:exported="false" />
         <!-- Android Auto 停车时的入口（手机 Android 15 以上）。Android Auto 目前只开放游戏这一类，所以 application 标了 game -->
         <activity
-            android:name="com.termux.x11.CarActivity"
-            android:label="XDesk"
+            android:name="com.termux.x11.XdesxCarActivity"
+            android:label="xdesx"
             android:icon="@drawable/xdesx_icon"
             android:theme="@android:style/Theme.Material.NoActionBar"
             android:launchMode="singleTask"

@@ -51,6 +51,20 @@ public final class XdesxApp extends LorieApp implements Application.ActivityLife
         catch (android.os.RemoteException e) { android.util.Log.w("XDesX","Clipboard listener unavailable",e); }
     }
 
+    XdesxActivity desktopController;
+    private XdesxCarActivity carOwner;
+    android.view.Surface carSurface;
+    int carWidth, carHeight;
+
+    void carOutput(XdesxCarActivity owner, android.view.Surface surface, int width, int height) {
+        if (surface == null && owner != carOwner) return;
+        carOwner = surface == null ? null : owner;
+        carSurface = surface;
+        carWidth = width;
+        carHeight = height;
+        if (desktopController != null) desktopController.updateCarSurface();
+    }
+
     int activeDesktopDisplay = android.view.Display.INVALID_DISPLAY;
     int phoneDesktopId = android.view.Display.INVALID_DISPLAY;
     public int desktopScale(){
