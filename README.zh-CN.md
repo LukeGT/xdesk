@@ -12,7 +12,7 @@
 
 只装 **xdesx.apk** 就能启动外屏桌面，无需先安装 XDesk 或 Termux。用到 Linux 应用时，再到全局设置下载 Ubuntu 核心。
 
-[下载 xdesx 0.1.0-preview-3（Android APK）](https://github.com/n2ray/xdesx/releases/download/0.1.0-preview-3/xdesx.apk) · [安装条件和预览说明](https://github.com/n2ray/xdesx/releases/tag/0.1.0-preview-3)
+[下载最新版 xdesx APK](https://github.com/n2ray/xdesx/releases/latest/download/xdesx.apk) · [发布说明](https://github.com/n2ray/xdesx/releases/latest)
 
 ## 屏上能放什么
 

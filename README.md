@@ -12,7 +12,7 @@ XDesk explores a **phone-first** workflow. Choose an app or session on your phon
 
 Install **xdesx.apk** on its own. XDesk and Termux are not required. Download the optional Ubuntu core in Global Settings only when you want to run Linux apps.
 
-[Download xdesx 0.1.0-preview-3 for Android (APK)](https://github.com/n2ray/xdesx/releases/download/0.1.0-preview-3/xdesx.apk) · [Requirements and preview notes](https://github.com/n2ray/xdesx/releases/tag/0.1.0-preview-3)
+[Download the latest xdesx APK](https://github.com/n2ray/xdesx/releases/latest/download/xdesx.apk) · [Release notes](https://github.com/n2ray/xdesx/releases/latest)
 
 ## What goes on the screen
 
