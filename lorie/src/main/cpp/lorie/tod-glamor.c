@@ -69,11 +69,13 @@ static EGLContext todCtx = EGL_NO_CONTEXT;
 static GLint todMaxLato = 0;
 
 Bool todGlamorAttivo(void);
+Bool lorieDri3ExportEnabled(void);   // XDesk: InitOutput.c, TERMUX_X11_DRI3_EXPORT
 
 // XDesk: waits, with a limit, until the GPU has finished everything queued so far (a fence, not glFinish: a
 // GPU that does not answer must not stop the X server for ever). The limit passing is logged a few times.
-// Returns FALSE when no fence could be made and nothing was waited for.
-static Bool todAspettaGpu(const char *cosa) {
+// Says whether the GPU was seen to finish.
+typedef enum { TOD_GPU_DONE, TOD_GPU_TIMEOUT, TOD_GPU_NO_FENCE } TodGpuWait;
+static TodGpuWait todAspettaGpu(const char *cosa) {
     static int scadute;
     EGLSyncKHR fine = eglCreateSyncKHR(todDpy, EGL_SYNC_FENCE_KHR, NULL);
 
@@ -81,13 +83,14 @@ static Bool todAspettaGpu(const char *cosa) {
     if (fine == EGL_NO_SYNC_KHR) {
         if (scadute++ < 5)
             log(ERROR, "tod-glamor: fence not made, not waiting for the GPU (%s)", cosa);
-        return FALSE;
+        return TOD_GPU_NO_FENCE;
     }
-    if (eglClientWaitSyncKHR(todDpy, fine, EGL_SYNC_FLUSH_COMMANDS_BIT_KHR, TOD_ATTESA_GPU_NS) == EGL_TIMEOUT_EXPIRED_KHR &&
-        scadute++ < 5)
+    const Bool scaduta = eglClientWaitSyncKHR(todDpy, fine, EGL_SYNC_FLUSH_COMMANDS_BIT_KHR, TOD_ATTESA_GPU_NS) ==
+                         EGL_TIMEOUT_EXPIRED_KHR;
+    if (scaduta && scadute++ < 5)
         log(ERROR, "tod-glamor: the GPU did not finish %s within 100 ms, going on", cosa);
     eglDestroySyncKHR(todDpy, fine);
-    return TRUE;
+    return scaduta ? TOD_GPU_TIMEOUT : TOD_GPU_DONE;
 }
 
 int todGlamorMaxLato(void) {
@@ -405,42 +408,60 @@ PixmapPtr todGlamorPixmapFromFds(ScreenPtr screen, CARD8 num_fds, const int *fds
 //
 // Coherence is one way, server to client: a client reads the buffer with its own GPU, and nothing orders that
 // after glamor's queued drawing (KGSL has no implicit fences). So once an exported pixmap was drawn into, the
-// GPU is waited for before the server writes anything to any client (todEsportaFlush, from FlushCallback), which
+// GPU is waited for before the server writes anything to any client (todExportFlush, from FlushCallback), which
 // is before any Damage event reaches the compositor. The drawing is noticed with a raw Damage on the pixmap.
-typedef struct {
-    Bool daFinire;   // an exported pixmap was drawn into since the GPU was last waited for
-} TodEsportaSchermo;
-static DevPrivateKeyRec todEsportaKey;
-
-static TodEsportaSchermo *todEsportaSchermo(ScreenPtr screen) {
-    return dixLookupPrivate(&screen->devPrivates, &todEsportaKey);
+// A GPU wait that ran out (or that nothing could do) lets the client read a buffer that may still be half drawn.
+static void todExportWarnStale(const char *what) {
+    static int warned;
+    if (warned++ < 5)
+        log(WARN, "tod-glamor: DRI3 export: gave up waiting for the GPU after %s, the exported buffer may show stale content", what);
 }
 
-static void todEsportaDanno(DamagePtr danno, RegionPtr regione, void *schermo) {
-    todEsportaSchermo(schermo)->daFinire = TRUE;
+// One usage set for every exported buffer, the one of the known-good tools/glx-present buffers: CPU access
+// "often" (not "rarely") is what makes gralloc pick a plain linear layout that Turnip can import, not a
+// compressed (UBWC) one. The root's display buffer (todGlamorCreaRadice) keeps its own flags.
+#define TOD_EXPORT_USAGE (AHARDWAREBUFFER_USAGE_GPU_COLOR_OUTPUT | AHARDWAREBUFFER_USAGE_GPU_SAMPLED_IMAGE | \
+                          AHARDWAREBUFFER_USAGE_COMPOSER_OVERLAY | AHARDWAREBUFFER_USAGE_CPU_READ_OFTEN | \
+                          AHARDWAREBUFFER_USAGE_CPU_WRITE_OFTEN)
+
+typedef struct {
+    Bool gpuWaitPending;   // an exported pixmap was drawn into since the GPU was last waited for
+} TodExportScreen;
+static DevPrivateKeyRec todExportKey;
+
+static TodExportScreen *todExportScreen(ScreenPtr screen) {
+    return dixLookupPrivate(&screen->devPrivates, &todExportKey);
+}
+
+// XDesk: the closure of the Damage is the screen.
+static void todExportDamage(DamagePtr damage, RegionPtr region, void *closure) {
+    todExportScreen(closure)->gpuWaitPending = TRUE;
 }
 
 // Before every write to a client (FlushClient): the first thing that can carry the Damage event out.
-static void todEsportaFlush(CallbackListPtr *lista, void *dati, void *client) {
-    ScreenPtr screen = screenInfo.screens[0];
-    TodEsportaSchermo *s = todEsportaSchermo(screen);
+// XDesk: the callback data is the screen.
+static void todExportFlush(CallbackListPtr *list, void *data, void *client) {
+    ScreenPtr screen = data;
+    TodExportScreen *s = todExportScreen(screen);
 
-    if (!s->daFinire)
+    if (!s->gpuWaitPending)
         return;
-    s->daFinire = FALSE;
+    s->gpuWaitPending = FALSE;
     glamor_make_current(glamor_get_screen_private(screen));
-    if (!todAspettaGpu("the drawing into exported pixmaps"))
-        glFinish();
+    switch (todAspettaGpu("the drawing into exported pixmaps")) {
+        case TOD_GPU_DONE: break;
+        case TOD_GPU_TIMEOUT: todExportWarnStale("drawing into an exported pixmap"); break;
+        case TOD_GPU_NO_FENCE: glFinish(); break;
+    }
 }
 
 // The pixmap's contents and texture move into a new AHardwareBuffer (see above). All or nothing.
-static Bool todEsportaMigra(ScreenPtr screen, PixmapPtr pixmap, TodMappa *m, glamor_pixmap_private *priv) {
+static Bool todExportMigrate(ScreenPtr screen, PixmapPtr pixmap, TodMappa *m, glamor_pixmap_private *priv) {
     static const EGLint attr[] = { EGL_IMAGE_PRESERVED_KHR, EGL_TRUE, EGL_NONE };
     const int w = pixmap->drawable.width, h = pixmap->drawable.height;
     AHardwareBuffer_Desc d = { .width = w, .height = h, .layers = 1,
                                .format = AHARDWAREBUFFER_FORMAT_B8G8R8A8_UNORM,
-                               .usage = AHARDWAREBUFFER_USAGE_GPU_SAMPLED_IMAGE | AHARDWAREBUFFER_USAGE_GPU_COLOR_OUTPUT |
-                                        AHARDWAREBUFFER_USAGE_CPU_READ_RARELY | AHARDWAREBUFFER_USAGE_CPU_WRITE_RARELY };
+                               .usage = TOD_EXPORT_USAGE };
     AHardwareBuffer *ahb = NULL;
     EGLImageKHR img = NULL;
     GLuint tex = 0, src = 0, dst = 0;
@@ -461,7 +482,10 @@ static Bool todEsportaMigra(ScreenPtr screen, PixmapPtr pixmap, TodMappa *m, gla
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
-    // Our own framebuffers on both textures: glamor makes its own lazily, and may not have one yet.
+    // GL state: this runs from the middle of a request, with glamor's context current. The texture binding and the
+    // two framebuffer bindings changed here are put back to 0 on every path out (success or fail), and glamor does
+    // not rely on what is left bound: it binds its own texture and framebuffer before each operation. Our own
+    // framebuffers on both textures, because glamor makes its own lazily and may not have one yet.
     glGenFramebuffers(1, &src);
     glGenFramebuffers(1, &dst);
     glBindFramebuffer(GL_READ_FRAMEBUFFER, src);
@@ -477,14 +501,18 @@ static Bool todEsportaMigra(ScreenPtr screen, PixmapPtr pixmap, TodMappa *m, gla
     src = dst = 0;
     check((err = glGetError()) != GL_NO_ERROR, "copy into the buffer failed (0x%x)", err);
 
-    danno = DamageCreate(todEsportaDanno, NULL, DamageReportRawRegion, FALSE, screen, screen);
+    danno = DamageCreate(todExportDamage, NULL, DamageReportRawRegion, FALSE, screen, screen);
     check(!danno, "Damage not made");
 
     // The client reads the buffer as soon as it has the fd: the copy must be done by then.
-    if (!todAspettaGpu("the copy into the exported buffer"))
-        glFinish();
+    switch (todAspettaGpu("the copy into the exported buffer")) {
+        case TOD_GPU_DONE: break;
+        case TOD_GPU_TIMEOUT: todExportWarnStale("the copy into the exported buffer"); break;
+        case TOD_GPU_NO_FENCE: glFinish(); break;
+    }
 
-    // Past this point nothing can fail: glamor takes the new texture and deletes the old one.
+    // Past this point nothing can fail: glamor takes the new texture and deletes the old one. If glamor already
+    // has a framebuffer on the pixmap, it is re-attached to the new texture (it was attached to the deleted one).
     DamageRegister(&pixmap->drawable, danno);
     glDeleteTextures(1, &priv->fbo->tex);
     priv->fbo->tex = tex;
@@ -531,7 +559,7 @@ int todGlamorFdsFromPixmap(ScreenPtr screen, PixmapPtr pixmap, int *fds, uint32_
             pixmap->drawable.height);
         return 0;
     }
-    if (!m->ahb && !todEsportaMigra(screen, pixmap, m, priv))
+    if (!m->ahb && !todExportMigrate(screen, pixmap, m, priv))
         return 0;
     // The buffer is the size of the pixmap for as long as the pixmap is (a resize makes a new pixmap)
     AHardwareBuffer_describe(m->ahb, &d);
@@ -650,9 +678,10 @@ void todGlamorPubblica(PixmapPtr radice, RegionPtr zona) {
 
 // Chiusura dello schermo: le risorse della radice escono dalla sua immagine (che distruggerà la chiusura stessa)
 // e si liberano dopo, con todGlamorLiberaRadice.
-void *todGlamorStaccaRadice(PixmapPtr pixmap) {
+void *todGlamorStaccaRadice(ScreenPtr screen, PixmapPtr pixmap) {
     TodMappa *m, *copia;
-    DeleteCallback(&FlushCallback, todEsportaFlush, NULL);   // XDesk: the screen is going
+    // XDesk: the screen is going; the flush hook goes with it (a no-op when export was never switched on)
+    DeleteCallback(&FlushCallback, todExportFlush, screen);
     if (!pixmap || !(copia = malloc(sizeof(*copia))))
         return NULL;
     m = todMappa(pixmap);
@@ -816,11 +845,16 @@ Bool todGlamorPrepara(ScreenPtr screen) {
             (const char *) glGetString(GL_EXTENSIONS));
         return FALSE;
     }
-    if (!dixRegisterPrivateKey(&todMappaKey, PRIVATE_PIXMAP, sizeof(TodMappa)) ||
-        !dixRegisterPrivateKey(&todEsportaKey, PRIVATE_SCREEN, sizeof(TodEsportaSchermo)))
+    if (!dixRegisterPrivateKey(&todMappaKey, PRIVATE_PIXMAP, sizeof(TodMappa)))
         return FALSE;
-    if (!AddCallback(&FlushCallback, todEsportaFlush, NULL))
-        return FALSE;
+    // XDesk: DRI3 export bookkeeping only when export is on. The flush hook is deleted first, so a second
+    // server generation in the same process never has it twice (todGlamorStaccaRadice deletes it too).
+    if (lorieDri3ExportEnabled()) {
+        DeleteCallback(&FlushCallback, todExportFlush, screen);
+        if (!dixRegisterPrivateKey(&todExportKey, PRIVATE_SCREEN, sizeof(TodExportScreen)) ||
+            !AddCallback(&FlushCallback, todExportFlush, screen))
+            return FALSE;
+    }
     todDestroyPixmapOrig = screen->DestroyPixmap;
     screen->DestroyPixmap = todDestroyPixmap;
     log(INFO, "tod-glamor: glamor attivo");

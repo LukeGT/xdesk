@@ -53,7 +53,7 @@ PixmapPtr todGlamorCreaRadice(ScreenPtr screen, int width, int height, int depth
 int todGlamorMaxLato(void);
 struct LorieBuffer *todGlamorRadice(void);
 void todGlamorPubblica(PixmapPtr radice, RegionPtr zona);
-void *todGlamorStaccaRadice(PixmapPtr pixmap);
+void *todGlamorStaccaRadice(ScreenPtr screen, PixmapPtr pixmap);
 void todGlamorLiberaRadice(void *radice);
 void todGlamorMisura(uint64_t muro);
 int todGlamorFdsFromPixmap(ScreenPtr screen, PixmapPtr pixmap, int *fds, uint32_t *strides, uint32_t *offsets, uint64_t *modifier);
@@ -934,7 +934,7 @@ static Bool lorieCloseScreen(ScreenPtr pScreen) {
     if (todGlamorAttivo()) {
         // tod: con glamor la radice la distrugge la chiusura stessa (glamor rimette prima i suoi DestroyPixmap;
         // distruggerla qui passava per quello di MIT-SHM, già liberato). Il suo AHardwareBuffer si libera dopo.
-        void *radice = todGlamorStaccaRadice(pScreen->devPrivate);
+        void *radice = todGlamorStaccaRadice(pScreen, pScreen->devPrivate);
         Bool r;
         pScreen->CloseScreen = pvfb->CloseScreen;
         r = pScreen->CloseScreen(pScreen);
@@ -1772,10 +1772,13 @@ static PixmapPtr loriePixmapFromFds(ScreenPtr screen, CARD8 num_fds, const int *
     return NULL;
 }
 
+// XDesk: the formats come from dri3-export.h, so depth 24 windows (XRGB8888) pass dri3_get_supported_modifiers too.
 static int lorieGetFormats(__unused ScreenPtr screen, CARD32 *num_formats, CARD32 **formats) {
-    static CARD32 format = DRM_FORMAT_ARGB8888;
-    *num_formats = 1;
-    *formats = &format;
+    static CARD32 list[LORIE_DRI3_EXPORT_NUM_FORMATS];
+    for (unsigned i = 0; i < LORIE_DRI3_EXPORT_NUM_FORMATS; i++)
+        list[i] = LORIE_DRI3_EXPORT_FORMATS[i];
+    *num_formats = LORIE_DRI3_EXPORT_NUM_FORMATS;
+    *formats = list;
     return TRUE;
 }
 
@@ -1795,7 +1798,7 @@ static int lorieGetModifiers(__unused ScreenPtr screen, uint32_t format, uint32_
 
 // XDesk: DRI3 export, a pixmap's dma-buf for a client (GLX_EXT_texture_from_pixmap in a compositor). On unless
 // TERMUX_X11_DRI3_EXPORT=0; a client that gets no buffer falls back to its own copy path.
-static Bool lorieDri3ExportEnabled(void) {
+Bool lorieDri3ExportEnabled(void) {
     static int enabled = -1;
     if (enabled < 0) {
         const char *e = getenv("TERMUX_X11_DRI3_EXPORT");
