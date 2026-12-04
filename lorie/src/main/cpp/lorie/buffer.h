@@ -279,6 +279,18 @@ void LorieBuffer_describeAHardwareBuffer(AHardwareBuffer* _Nonnull buffer, AHard
  */
 void LorieBuffer_releaseAHardwareBuffer(AHardwareBuffer* _Nonnull buffer);
 
+/**
+ * Exports the dma-buf behind a raw AHardwareBuffer as a new file descriptor (close-on-exec, owned by the caller),
+ * together with the buffer's row stride in bytes. The buffer must be 4 bytes per pixel. Works for every drawing
+ * mode: it only needs the buffer. Uses AHardwareBuffer_getNativeHandle, which the NDK headers do not declare.
+ *
+ * @param buffer the buffer to export.
+ * @param outFd receives the dup'ed dma-buf file descriptor.
+ * @param outStrideBytes receives the row stride in bytes.
+ * @return true on success; on failure nothing is returned and the reason is logged.
+ */
+bool LorieBuffer_exportDmaBuf(AHardwareBuffer* _Nonnull buffer, int* _Nonnull outFd, uint32_t* _Nonnull outStrideBytes);
+
 #undef STATIC_INLINE
 
 int ancil_send_fd(int sock, int fd);
