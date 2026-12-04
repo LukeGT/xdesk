@@ -1,0 +1,25 @@
+name: Host tests
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - xdesk
+    paths:
+      - 'lorie/tests/**'
+      - 'lorie/src/main/cpp/lorie/dri3-export.h'
+  pull_request:
+    paths:
+      - 'lorie/tests/**'
+      - 'lorie/src/main/cpp/lorie/dri3-export.h'
+
+jobs:
+  lorie-tests:
+    name: "lorie/tests"
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v7
+      with:
+        submodules: false
+    - name: Build and run lorie/tests/*.c
+      run: lorie/tests/run.sh
