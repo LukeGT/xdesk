@@ -24,9 +24,13 @@
 #include <EGL/eglext.h>
 #include <GLES2/gl2.h>
 #include <GLES2/gl2ext.h>
+#include <android/log.h>
 #include <android/sharedmem.h>
+#include <dlfcn.h>
+#include <fcntl.h>
 #include "list.h"
 #include "buffer.h"
+#include "dri3-export.h"
 
 // libEGL exports this only since API 26, weak so the library still loads below that.
 __attribute__((weak)) EGLClientBuffer eglGetNativeClientBufferANDROID(const struct AHardwareBuffer* buffer);
@@ -743,4 +747,44 @@ __LIBC_HIDDEN__ int ancil_recv_fd(int sock) {
     if (recvmsg(sock, &message_header, 0) < 0) return -1;
 
     return ((int*) CMSG_DATA(cmsg))[0];
+}
+
+// XDesk: the NDK headers do not declare AHardwareBuffer_getNativeHandle (it is a platform symbol of
+// libnativewindow.so), so it is looked up by name.
+typedef const struct lorie_native_handle *(*GetNativeHandleFn)(const AHardwareBuffer *);
+
+bool LorieBuffer_exportDmaBuf(AHardwareBuffer* buffer, int* outFd, uint32_t* outStrideBytes) {
+#define fail(msg, ...) do { __android_log_print(ANDROID_LOG_ERROR, "LorieNative", "dma-buf export: " msg, ##__VA_ARGS__); goto fail; } while (0)
+#define check(cond, msg, ...) if ((cond)) fail(msg, ##__VA_ARGS__)
+    AHardwareBuffer_Desc desc = {0};
+    const struct lorie_native_handle *handle;
+    int fd = -1, dmaBuf;
+    off_t size;
+
+    GetNativeHandleFn getNativeHandle = (GetNativeHandleFn) dlsym(RTLD_DEFAULT, "AHardwareBuffer_getNativeHandle");
+    check(!getNativeHandle, "AHardwareBuffer_getNativeHandle is not available");
+    if (__builtin_available(android 26, *))
+        AHardwareBuffer_describe(buffer, &desc);
+    check(desc.layers != 1, "buffer has %u layers", desc.layers);
+    check(desc.format != AHARDWAREBUFFER_FORMAT_B8G8R8A8_UNORM && desc.format != AHARDWAREBUFFER_FORMAT_R8G8B8A8_UNORM &&
+          desc.format != AHARDWAREBUFFER_FORMAT_R8G8B8X8_UNORM, "buffer format %u is not 4 bytes per pixel", desc.format);
+
+    handle = getNativeHandle(buffer);
+    check(!lorieNativeHandleDmaBufFd(handle, &dmaBuf), "unexpected native handle layout");
+
+    size = lseek(dmaBuf, 0, SEEK_END);
+    check(size < 0, "can not size the dma-buf: %s", strerror(errno));
+    check(!lorieDri3ExportLayoutFits(desc.width, desc.height, desc.stride * LORIE_DRI3_EXPORT_BYTES_PER_PIXEL, (uint64_t) size),
+          "%ux%u at stride %u does not fit the %lld byte dma-buf", desc.width, desc.height, desc.stride, (long long) size);
+
+    fd = fcntl(dmaBuf, F_DUPFD_CLOEXEC, 3);
+    check(fd < 0, "can not duplicate the dma-buf fd: %s", strerror(errno));
+    *outFd = fd;
+    *outStrideBytes = desc.stride * LORIE_DRI3_EXPORT_BYTES_PER_PIXEL;
+    return true;
+
+fail:
+    return false;
+#undef check
+#undef fail
 }

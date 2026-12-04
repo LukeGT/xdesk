@@ -56,10 +56,12 @@ void todGlamorPubblica(PixmapPtr radice, RegionPtr zona);
 void *todGlamorStaccaRadice(PixmapPtr pixmap);
 void todGlamorLiberaRadice(void *radice);
 void todGlamorMisura(uint64_t muro);
+int todGlamorFdsFromPixmap(ScreenPtr screen, PixmapPtr pixmap, int *fds, uint32_t *strides, uint32_t *offsets, uint64_t *modifier);
 PixmapPtr todGlamorPixmapFromFds(ScreenPtr screen, CARD8 num_fds, const int *fds, CARD16 width, CARD16 height,
                                  const CARD32 *strides, const CARD32 *offsets, CARD8 depth, CARD8 bpp, CARD64 modifier);
 
 #define DRM_FORMAT_MOD_LINEAR 0
+#include "dri3-export.h"
 
 extern void android_shmem_sysv_shm_force(uint8_t enable);
 
@@ -1791,13 +1793,64 @@ static int lorieGetModifiers(__unused ScreenPtr screen, uint32_t format, uint32_
     return TRUE;
 }
 
+// XDesk: DRI3 export, a pixmap's dma-buf for a client (GLX_EXT_texture_from_pixmap in a compositor). On unless
+// TERMUX_X11_DRI3_EXPORT=0; a client that gets no buffer falls back to its own copy path.
+static Bool lorieDri3ExportEnabled(void) {
+    static int enabled = -1;
+    if (enabled < 0) {
+        const char *e = getenv("TERMUX_X11_DRI3_EXPORT");
+        enabled = !(e && !strcmp(e, "0"));
+    }
+    return enabled;
+}
+
+typedef int (*LorieFdsFromPixmapFn)(ScreenPtr screen, PixmapPtr pixmap, int *fds, uint32_t *strides, uint32_t *offsets,
+                                    uint64_t *modifier);
+
+/**
+ * The export of the current drawing mode, NULL when it has none (or export is switched off). This is the seam
+ * for another mode: EXA's pixmaps live in LoriePixmapPriv's LorieBuffer, so an EXA export would move the
+ * pixmap into an AHardwareBuffer-backed LorieBuffer and hand its dma-buf out with LorieBuffer_exportDmaBuf, as
+ * glamor does; it plugs in here as a second branch, and nothing else in the request path changes.
+ */
+static LorieFdsFromPixmapFn lorieExportBackend(void) {
+    if (!lorieDri3ExportEnabled())
+        return NULL;
+    if (todGlamorAttivo())
+        return todGlamorFdsFromPixmap;
+    return NULL;
+}
+
+// DRI3 fds_from_pixmap (BufferFromPixmap, BuffersFromPixmap): returns the number of fds, 0 to refuse.
+static int lorieFdsFromPixmap(ScreenPtr screen, PixmapPtr pixmap, int *fds, uint32_t *strides, uint32_t *offsets, uint64_t *modifier) {
+    LorieFdsFromPixmapFn exportPixmap = lorieExportBackend();
+    uint32_t fourcc;
+
+    if (!exportPixmap) {
+        log(WARN, "DRI3: export is off or not available in this drawing mode");
+        return 0;
+    }
+    if (!lorieDri3ExportFormat(pixmap->drawable.depth, pixmap->drawable.bitsPerPixel, &fourcc)) {
+        log(WARN, "DRI3: can not export a pixmap of depth %d, %d bpp", pixmap->drawable.depth, pixmap->drawable.bitsPerPixel);
+        return 0;
+    }
+    return exportPixmap(screen, pixmap, fds, strides, offsets, modifier);
+}
+
+// Only what lorieFdsFromPixmap can hand out is advertised: LINEAR, for depth 24 and 32.
+static int lorieGetDrawableModifiers(DrawablePtr drawable, uint32_t format, uint32_t *num_modifiers, uint64_t **modifiers) {
+    if (!lorieExportBackend())
+        return FALSE;
+    return lorieDri3ExportModifiers(drawable->depth, format, num_modifiers, modifiers);
+}
+
 static dri3_screen_info_rec lorieDri3Info = {
         .version = 2,
-        .fds_from_pixmap = FalseNoop,
+        .fds_from_pixmap = lorieFdsFromPixmap,
         .pixmap_from_fds = loriePixmapFromFds,
         .get_formats = lorieGetFormats,
         .get_modifiers = lorieGetModifiers,
-        .get_drawable_modifiers = FalseNoop
+        .get_drawable_modifiers = lorieGetDrawableModifiers
 };
 
 static GLboolean drawableSwapBuffers(unused ClientPtr client, unused __GLXdrawable * drawable) { return TRUE; }
