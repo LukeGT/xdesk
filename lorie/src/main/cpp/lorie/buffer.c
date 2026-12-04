@@ -759,23 +759,19 @@ bool LorieBuffer_exportDmaBuf(AHardwareBuffer* buffer, int* outFd, uint32_t* out
     AHardwareBuffer_Desc desc = {0};
     const struct lorie_native_handle *handle;
     int fd = -1, dmaBuf;
-    off_t size;
 
     GetNativeHandleFn getNativeHandle = (GetNativeHandleFn) dlsym(RTLD_DEFAULT, "AHardwareBuffer_getNativeHandle");
     check(!getNativeHandle, "AHardwareBuffer_getNativeHandle is not available");
     if (__builtin_available(android 26, *))
         AHardwareBuffer_describe(buffer, &desc);
     check(desc.layers != 1, "buffer has %u layers", desc.layers);
-    check(desc.format != AHARDWAREBUFFER_FORMAT_B8G8R8A8_UNORM && desc.format != AHARDWAREBUFFER_FORMAT_R8G8B8A8_UNORM &&
-          desc.format != AHARDWAREBUFFER_FORMAT_R8G8B8X8_UNORM, "buffer format %u is not 4 bytes per pixel", desc.format);
+    // The export is told to be ARGB8888, whose byte order is B, G, R, A: no other format may pass for it.
+    check(desc.format != AHARDWAREBUFFER_FORMAT_B8G8R8A8_UNORM, "buffer format %u is not B8G8R8A8", desc.format);
+    check(!lorieDri3ExportStrideValid(desc.width, desc.height, desc.stride * LORIE_DRI3_EXPORT_BYTES_PER_PIXEL),
+          "%ux%u at stride %u is not a valid layout", desc.width, desc.height, desc.stride);
 
     handle = getNativeHandle(buffer);
     check(!lorieNativeHandleDmaBufFd(handle, &dmaBuf), "unexpected native handle layout");
-
-    size = lseek(dmaBuf, 0, SEEK_END);
-    check(size < 0, "can not size the dma-buf: %s", strerror(errno));
-    check(!lorieDri3ExportLayoutFits(desc.width, desc.height, desc.stride * LORIE_DRI3_EXPORT_BYTES_PER_PIXEL, (uint64_t) size),
-          "%ux%u at stride %u does not fit the %lld byte dma-buf", desc.width, desc.height, desc.stride, (long long) size);
 
     fd = fcntl(dmaBuf, F_DUPFD_CLOEXEC, 3);
     check(fd < 0, "can not duplicate the dma-buf fd: %s", strerror(errno));
