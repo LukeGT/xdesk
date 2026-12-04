@@ -29,7 +29,9 @@
 #define DRM_FORMAT_MOD_INVALID 0x00ffffffffffffffULL
 #endif
 #include "glamor_priv.h"
+#include "damage.h"
 #include "buffer.h"
+#include "dri3-export.h"
 
 void lorieUnregisterBuffer(LorieBuffer* buffer);
 
@@ -68,6 +70,26 @@ static GLint todMaxLato = 0;
 
 Bool todGlamorAttivo(void);
 
+// XDesk: waits, with a limit, until the GPU has finished everything queued so far (a fence, not glFinish: a
+// GPU that does not answer must not stop the X server for ever). The limit passing is logged a few times.
+// Returns FALSE when no fence could be made and nothing was waited for.
+static Bool todAspettaGpu(const char *cosa) {
+    static int scadute;
+    EGLSyncKHR fine = eglCreateSyncKHR(todDpy, EGL_SYNC_FENCE_KHR, NULL);
+
+    glFlush();
+    if (fine == EGL_NO_SYNC_KHR) {
+        if (scadute++ < 5)
+            log(ERROR, "tod-glamor: fence not made, not waiting for the GPU (%s)", cosa);
+        return FALSE;
+    }
+    if (eglClientWaitSyncKHR(todDpy, fine, EGL_SYNC_FLUSH_COMMANDS_BIT_KHR, TOD_ATTESA_GPU_NS) == EGL_TIMEOUT_EXPIRED_KHR &&
+        scadute++ < 5)
+        log(ERROR, "tod-glamor: the GPU did not finish %s within 100 ms, going on", cosa);
+    eglDestroySyncKHR(todDpy, fine);
+    return TRUE;
+}
+
 int todGlamorMaxLato(void) {
     return todGlamorAttivo() && todMaxLato > 0 ? todMaxLato : 32767;
 }
@@ -101,7 +123,7 @@ typedef struct {
     int fd;                 // il dma-buf (per DMA_BUF_IOCTL_SYNC), -1 se non c'è
     TodCopia copia[2];      // XDesk: the GPU's copies of a client's image
     int copie, mostrata;    // how many copies (0: none, the image is in memory), which one glamor uses
-    AHardwareBuffer *ahb;   // the root's shown buffer (with lorie)
+    AHardwareBuffer *ahb;   // the root's shown buffer (with lorie), or the buffer an exported pixmap lives in
     EGLImageKHR img;
     LorieBuffer *lorie;     // solo la radice: la vetrina, possiede il suo AHardwareBuffer
     GLuint vtex, vfb;       // texture e framebuffer della vetrina
@@ -370,6 +392,163 @@ PixmapPtr todGlamorPixmapFromFds(ScreenPtr screen, CARD8 num_fds, const int *fds
     return pixmap;
 }
 
+// XDesk: DRI3 export, a window pixmap's dma-buf for a client (a compositor binding it with
+// GLX_EXT_texture_from_pixmap). Only glamor can do it here (todGlamorFdsFromPixmap); the mode-agnostic entry
+// point, and the place EXA would plug in, is lorieFdsFromPixmap in InitOutput.c.
+//
+// The first request moves the pixmap into an AHardwareBuffer: a BGRA one, the memory layout of DRM ARGB8888
+// (glamor's own textures are BGRA too, so the pixels need no swapping), made CPU accessible because that keeps
+// the gralloc of Adreno from compressing it, and so the dma-buf is plain linear as the client is told. Its
+// contents are blitted in, and the pixmap's texture becomes the one on the buffer (glamor owns it from there
+// on and deletes it with the pixmap; todDestroyPixmap frees the buffer and its image). Later requests only
+// export the buffer again. Pixmaps nobody asks for are never touched.
+//
+// Coherence is one way, server to client: a client reads the buffer with its own GPU, and nothing orders that
+// after glamor's queued drawing (KGSL has no implicit fences). So once an exported pixmap was drawn into, the
+// GPU is waited for before the server writes anything to any client (todEsportaFlush, from FlushCallback), which
+// is before any Damage event reaches the compositor. The drawing is noticed with a raw Damage on the pixmap.
+typedef struct {
+    Bool daFinire;   // an exported pixmap was drawn into since the GPU was last waited for
+} TodEsportaSchermo;
+static DevPrivateKeyRec todEsportaKey;
+
+static TodEsportaSchermo *todEsportaSchermo(ScreenPtr screen) {
+    return dixLookupPrivate(&screen->devPrivates, &todEsportaKey);
+}
+
+static void todEsportaDanno(DamagePtr danno, RegionPtr regione, void *schermo) {
+    todEsportaSchermo(schermo)->daFinire = TRUE;
+}
+
+// Before every write to a client (FlushClient): the first thing that can carry the Damage event out.
+static void todEsportaFlush(CallbackListPtr *lista, void *dati, void *client) {
+    ScreenPtr screen = screenInfo.screens[0];
+    TodEsportaSchermo *s = todEsportaSchermo(screen);
+
+    if (!s->daFinire)
+        return;
+    s->daFinire = FALSE;
+    glamor_make_current(glamor_get_screen_private(screen));
+    if (!todAspettaGpu("the drawing into exported pixmaps"))
+        glFinish();
+}
+
+// The pixmap's contents and texture move into a new AHardwareBuffer (see above). All or nothing.
+static Bool todEsportaMigra(ScreenPtr screen, PixmapPtr pixmap, TodMappa *m, glamor_pixmap_private *priv) {
+    static const EGLint attr[] = { EGL_IMAGE_PRESERVED_KHR, EGL_TRUE, EGL_NONE };
+    const int w = pixmap->drawable.width, h = pixmap->drawable.height;
+    AHardwareBuffer_Desc d = { .width = w, .height = h, .layers = 1,
+                               .format = AHARDWAREBUFFER_FORMAT_B8G8R8A8_UNORM,
+                               .usage = AHARDWAREBUFFER_USAGE_GPU_SAMPLED_IMAGE | AHARDWAREBUFFER_USAGE_GPU_COLOR_OUTPUT |
+                                        AHARDWAREBUFFER_USAGE_CPU_READ_RARELY | AHARDWAREBUFFER_USAGE_CPU_WRITE_RARELY };
+    AHardwareBuffer *ahb = NULL;
+    EGLImageKHR img = NULL;
+    GLuint tex = 0, src = 0, dst = 0;
+    DamagePtr danno;
+    GLint err;
+
+#define fail(msg, ...) do { log(ERROR, "tod-glamor: DRI3 export: " msg, ##__VA_ARGS__); goto fail; } while (0)
+#define check(cond, msg, ...) if ((cond)) fail(msg, ##__VA_ARGS__)
+    glamor_make_current(glamor_get_screen_private(screen));
+    check(AHardwareBuffer_allocate(&d, &ahb) || !ahb, "AHardwareBuffer %dx%d not allocated", w, h);
+    while (glGetError() != GL_NO_ERROR) ;
+    img = eglCreateImageKHR(todDpy, EGL_NO_CONTEXT, EGL_NATIVE_BUFFER_ANDROID, eglGetNativeClientBufferANDROID(ahb), attr);
+    check(!img, "EGLImage not made (0x%x)", eglGetError());
+    glGenTextures(1, &tex);
+    glBindTexture(GL_TEXTURE_2D, tex);
+    glEGLImageTargetTexture2DOES(GL_TEXTURE_2D, img);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+    // Our own framebuffers on both textures: glamor makes its own lazily, and may not have one yet.
+    glGenFramebuffers(1, &src);
+    glGenFramebuffers(1, &dst);
+    glBindFramebuffer(GL_READ_FRAMEBUFFER, src);
+    glFramebufferTexture2D(GL_READ_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, priv->fbo->tex, 0);
+    glBindFramebuffer(GL_DRAW_FRAMEBUFFER, dst);
+    glFramebufferTexture2D(GL_DRAW_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, tex, 0);
+    check(glCheckFramebufferStatus(GL_READ_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE ||
+          glCheckFramebufferStatus(GL_DRAW_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE, "framebuffers not complete");
+    glBlitFramebuffer(0, 0, w, h, 0, 0, w, h, GL_COLOR_BUFFER_BIT, GL_NEAREST);
+    glBindFramebuffer(GL_FRAMEBUFFER, 0);
+    glDeleteFramebuffers(1, &src);
+    glDeleteFramebuffers(1, &dst);
+    src = dst = 0;
+    check((err = glGetError()) != GL_NO_ERROR, "copy into the buffer failed (0x%x)", err);
+
+    danno = DamageCreate(todEsportaDanno, NULL, DamageReportRawRegion, FALSE, screen, screen);
+    check(!danno, "Damage not made");
+
+    // The client reads the buffer as soon as it has the fd: the copy must be done by then.
+    if (!todAspettaGpu("the copy into the exported buffer"))
+        glFinish();
+
+    // Past this point nothing can fail: glamor takes the new texture and deletes the old one.
+    DamageRegister(&pixmap->drawable, danno);
+    glDeleteTextures(1, &priv->fbo->tex);
+    priv->fbo->tex = tex;
+    if (priv->fbo->fb) {
+        glBindFramebuffer(GL_FRAMEBUFFER, priv->fbo->fb);
+        glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, tex, 0);
+        glBindFramebuffer(GL_FRAMEBUFFER, 0);
+    }
+    m->ahb = ahb;
+    m->img = img;
+    log(INFO, "tod-glamor: DRI3 export: pixmap %dx%d depth %d now lives in an AHardwareBuffer", w, h, pixmap->drawable.depth);
+    return TRUE;
+
+fail:
+    glBindFramebuffer(GL_FRAMEBUFFER, 0);
+    if (src)
+        glDeleteFramebuffers(1, &src);
+    if (dst)
+        glDeleteFramebuffers(1, &dst);
+    if (tex)
+        glDeleteTextures(1, &tex);
+    if (img)
+        eglDestroyImageKHR(todDpy, img);
+    if (ahb)
+        AHardwareBuffer_release(ahb);
+    return FALSE;
+#undef check
+#undef fail
+}
+
+// The glamor side of DRI3 fds_from_pixmap (dri3_fds_from_pixmap_proc): the number of fds, 0 for none.
+int todGlamorFdsFromPixmap(ScreenPtr screen, PixmapPtr pixmap, int *fds, uint32_t *strides, uint32_t *offsets,
+                           uint64_t *modifier) {
+    TodMappa *m = todMappa(pixmap);
+    glamor_pixmap_private *priv = glamor_get_pixmap_private(pixmap);
+    AHardwareBuffer_Desc d = { 0 };
+    int fd;
+    uint32_t passo;
+
+    // The root, and images a client gave us (those live in the client's memory), have nowhere to move to.
+    if (!priv || priv->type != GLAMOR_TEXTURE_ONLY || !glamor_pixmap_has_fbo(pixmap) || !priv->fbo ||
+        glamor_pixmap_priv_is_large(priv) || m->vfb || m->lorie || m->copie || m->mappa) {
+        log(WARN, "tod-glamor: DRI3 export: pixmap %dx%d is not a plain glamor texture", pixmap->drawable.width,
+            pixmap->drawable.height);
+        return 0;
+    }
+    if (!m->ahb && !todEsportaMigra(screen, pixmap, m, priv))
+        return 0;
+    // The buffer is the size of the pixmap for as long as the pixmap is (a resize makes a new pixmap)
+    AHardwareBuffer_describe(m->ahb, &d);
+    if ((int) d.width != pixmap->drawable.width || (int) d.height != pixmap->drawable.height) {
+        log(ERROR, "tod-glamor: DRI3 export: buffer %ux%u, pixmap %dx%d", d.width, d.height, pixmap->drawable.width,
+            pixmap->drawable.height);
+        return 0;
+    }
+    if (!LorieBuffer_exportDmaBuf(m->ahb, &fd, &passo))
+        return 0;
+    fds[0] = fd;
+    strides[0] = passo;
+    offsets[0] = 0;
+    *modifier = DRM_FORMAT_MOD_LINEAR;
+    return 1;
+}
+
 struct LorieBuffer *todGlamorRadice(void) {
     return todRadiceBuf;
 }
@@ -463,18 +642,7 @@ void todGlamorPubblica(PixmapPtr radice, RegionPtr zona) {
     // Si aspetta la fine della copia con una fence, non con glFinish: questa funzione gira sotto
     // il lucchetto che l'app aspetta, e una GPU bloccata fermerebbe tutto il server X. Scaduto il
     // tempo si prosegue, come il percorso di ripiego.
-    {
-        EGLSyncKHR fine = eglCreateSyncKHR(todDpy, EGL_SYNC_FENCE_KHR, NULL);
-        static int scadute;
-        glFlush();
-        if (fine != EGL_NO_SYNC_KHR) {
-            if (eglClientWaitSyncKHR(todDpy, fine, EGL_SYNC_FLUSH_COMMANDS_BIT_KHR, TOD_ATTESA_GPU_NS) == EGL_TIMEOUT_EXPIRED_KHR &&
-                scadute++ < 5)
-                log(ERROR, "tod-glamor: la GPU non ha finito la copia nella vetrina entro 100 ms, si prosegue");
-            eglDestroySyncKHR(todDpy, fine);
-        } else if (scadute++ < 5)
-            log(ERROR, "tod-glamor: fence non creata, non si aspetta la GPU");
-    }
+    todAspettaGpu("the copy to the shown buffer");
     TOD_PASSO(TOD_PUBBLICA, t);
     if ((err = glGetError()) != GL_NO_ERROR && errori++ < 5)
         log(ERROR, "tod-glamor: copia nella vetrina non riuscita (0x%x)", err);
@@ -484,6 +652,7 @@ void todGlamorPubblica(PixmapPtr radice, RegionPtr zona) {
 // e si liberano dopo, con todGlamorLiberaRadice.
 void *todGlamorStaccaRadice(PixmapPtr pixmap) {
     TodMappa *m, *copia;
+    DeleteCallback(&FlushCallback, todEsportaFlush, NULL);   // XDesk: the screen is going
     if (!pixmap || !(copia = malloc(sizeof(*copia))))
         return NULL;
     m = todMappa(pixmap);
@@ -647,7 +816,10 @@ Bool todGlamorPrepara(ScreenPtr screen) {
             (const char *) glGetString(GL_EXTENSIONS));
         return FALSE;
     }
-    if (!dixRegisterPrivateKey(&todMappaKey, PRIVATE_PIXMAP, sizeof(TodMappa)))
+    if (!dixRegisterPrivateKey(&todMappaKey, PRIVATE_PIXMAP, sizeof(TodMappa)) ||
+        !dixRegisterPrivateKey(&todEsportaKey, PRIVATE_SCREEN, sizeof(TodEsportaSchermo)))
+        return FALSE;
+    if (!AddCallback(&FlushCallback, todEsportaFlush, NULL))
         return FALSE;
     todDestroyPixmapOrig = screen->DestroyPixmap;
     screen->DestroyPixmap = todDestroyPixmap;
