@@ -511,7 +511,9 @@ final class BuiltinLinux {
         cmd.add("-b"); cmd.add("/sys");
         // The home XDesk keeps (a reset leaves it) is the user xdesk's; root's own /root is the system's
         new File(rootfs, "home/xdesk").mkdirs();  // the binding's place, in a system from before too
-        cmd.add("-b"); cmd.add(home.getPath() + ":/home/xdesk");
+        // -B: walked like the rootfs, so absolute symlinks in home are guest paths (with -b the kernel
+        // resolves them against the host root)
+        cmd.add("-B"); cmd.add(home.getPath() + ":/home/xdesk");
         boolean phoneStorage = PHONE_STORAGE_SCRIPTS.contains(script) && PhoneStorage.bind(cmd, rootfs);
         cmd.add("-w"); cmd.add("/root");
         cmd.add("--");
