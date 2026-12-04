@@ -30,19 +30,30 @@ static void modifiers(void) {
 }
 
 static void layout(void) {
-    // 100x10 at stride 512 (64 pixel aligned): nine full rows and a last one of 400 bytes
-    assert(lorieDri3ExportLayoutFits(100, 10, 512, 512 * 9 + 400));
-    assert(!lorieDri3ExportLayoutFits(100, 10, 512, 512 * 9 + 399));
-    assert(lorieDri3ExportLayoutFits(100, 10, 400, 4000));
     // A row must hold the width, and the stride must keep rows 4 byte aligned
-    assert(!lorieDri3ExportLayoutFits(100, 10, 396, 1 << 20));
-    assert(!lorieDri3ExportLayoutFits(100, 10, 402, 1 << 20));
+    assert(lorieDri3ExportStrideValid(100, 10, 512));
+    assert(lorieDri3ExportStrideValid(100, 10, 400));
+    assert(!lorieDri3ExportStrideValid(100, 10, 396));
+    assert(!lorieDri3ExportStrideValid(100, 10, 402));
     // Empty images are not exported
-    assert(!lorieDri3ExportLayoutFits(0, 10, 400, 1 << 20));
-    assert(!lorieDri3ExportLayoutFits(100, 0, 400, 1 << 20));
-    // Sizes that overflow 32 bits are computed in 64 bits and compared, not wrapped
-    assert(!lorieDri3ExportLayoutFits(65535, 65535, 4 * 65535, 1u << 30));
-    assert(lorieDri3ExportLayoutFits(65535, 65535, 4 * 65535, (uint64_t) 4 * 65535 * 65535));
+    assert(!lorieDri3ExportStrideValid(0, 10, 400));
+    assert(!lorieDri3ExportStrideValid(100, 0, 400));
+    // Wide images do not wrap in 32 bits
+    assert(!lorieDri3ExportStrideValid(0x40000001u, 1, 4));
+}
+
+static void formatList(void) {
+    // Every advertised format is the format of some exportable depth, and both depths are covered
+    bool depth24 = false, depth32 = false;
+    for (unsigned i = 0; i < LORIE_DRI3_EXPORT_NUM_FORMATS; i++) {
+        uint32_t f24 = 0, f32 = 0;
+        bool is24 = lorieDri3ExportFormat(24, 32, &f24) && f24 == LORIE_DRI3_EXPORT_FORMATS[i];
+        bool is32 = lorieDri3ExportFormat(32, 32, &f32) && f32 == LORIE_DRI3_EXPORT_FORMATS[i];
+        assert(is24 || is32);
+        depth24 |= is24;
+        depth32 |= is32;
+    }
+    assert(depth24 && depth32);
 }
 
 static void nativeHandle(void) {
@@ -61,6 +72,7 @@ static void nativeHandle(void) {
 }
 
 int main(void) {
+    formatList();
     formats();
     modifiers();
     layout();

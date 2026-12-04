@@ -281,8 +281,10 @@ void LorieBuffer_releaseAHardwareBuffer(AHardwareBuffer* _Nonnull buffer);
 
 /**
  * Exports the dma-buf behind a raw AHardwareBuffer as a new file descriptor (close-on-exec, owned by the caller),
- * together with the buffer's row stride in bytes. The buffer must be 4 bytes per pixel. Works for every drawing
- * mode: it only needs the buffer. Uses AHardwareBuffer_getNativeHandle, which the NDK headers do not declare.
+ * together with the buffer's row stride in bytes. The buffer must be AHARDWAREBUFFER_FORMAT_B8G8R8A8_UNORM, whose
+ * byte order is DRM ARGB8888 (and XRGB8888 for a depth 24 pixmap); any other format is refused, there is no
+ * channel swapping. The dma-buf is not probed (its file offset is shared): the stride and height come from the
+ * allocator's description. Works for every drawing mode: it only needs the buffer. Uses AHardwareBuffer_getNativeHandle, which the NDK headers do not declare.
  *
  * @param buffer the buffer to export.
  * @param outFd receives the dup'ed dma-buf file descriptor.

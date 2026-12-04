@@ -20,6 +20,10 @@
 /** Bytes per pixel of every exported format (both are 32 bit). */
 #define LORIE_DRI3_EXPORT_BYTES_PER_PIXEL 4u
 
+/** The DRM formats DRI3 advertises (get_formats): one per exportable depth. The single source of that list. */
+static const uint32_t LORIE_DRI3_EXPORT_FORMATS[] = { DRM_FORMAT_ARGB8888, DRM_FORMAT_XRGB8888 };
+#define LORIE_DRI3_EXPORT_NUM_FORMATS (sizeof(LORIE_DRI3_EXPORT_FORMATS) / sizeof(LORIE_DRI3_EXPORT_FORMATS[0]))
+
 /**
  * The DRM format a pixmap of the given depth is exported as: ARGB8888 for depth 32, XRGB8888 for depth 24.
  * Any other depth (or a bpp that is not 32) can not be exported.
@@ -50,19 +54,13 @@ static inline bool lorieDri3ExportModifiers(uint8_t depth, uint32_t format, uint
 }
 
 /**
- * Whether a buffer of `bufferBytes` holds a single-plane image of width x height pixels at offset 0 with the
- * given row stride in bytes: a row must hold the width, the stride must keep rows 4 byte aligned and the
- * whole image (computed without overflow) must lie inside the buffer.
+ * Whether rows of the given stride in bytes can hold an image of the given width: a row must hold the width
+ * and the stride must keep rows 4 byte aligned. The buffer's own height and stride, as the allocator described
+ * them, are what the client is told; the file offset of a dma-buf is shared, so its size is never probed.
  */
-static inline bool lorieDri3ExportLayoutFits(uint32_t width, uint32_t height, uint32_t strideBytes, uint64_t bufferBytes) {
-    if (width == 0 || height == 0)
-        return false;
-    if (strideBytes % LORIE_DRI3_EXPORT_BYTES_PER_PIXEL != 0 ||
-        strideBytes < (uint64_t) width * LORIE_DRI3_EXPORT_BYTES_PER_PIXEL)
-        return false;
-    // The last row only needs width pixels, not a whole stride.
-    uint64_t needed = (uint64_t) strideBytes * (height - 1) + (uint64_t) width * LORIE_DRI3_EXPORT_BYTES_PER_PIXEL;
-    return needed <= bufferBytes;
+static inline bool lorieDri3ExportStrideValid(uint32_t width, uint32_t height, uint32_t strideBytes) {
+    return width > 0 && height > 0 && strideBytes % LORIE_DRI3_EXPORT_BYTES_PER_PIXEL == 0 &&
+           strideBytes >= (uint64_t) width * LORIE_DRI3_EXPORT_BYTES_PER_PIXEL;
 }
 
 /**
