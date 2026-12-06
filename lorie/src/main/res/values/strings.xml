@@ -4,7 +4,7 @@
     <!ENTITY TERMUX_X11_APP_NAME "XDesk">
     ]>
 <resources>
-    <string name="lorie_app_name">&TERMUX_X11_APP_NAME;</string>
+    <string name="lorie_app_name">XDesk DRI3 TEST</string>
 
     <string name="not_connected">Not connected</string>
     <string name="no_server_signal">X server stalled</string>
