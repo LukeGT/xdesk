@@ -1,4 +1,5 @@
 // Host regression test: cc -std=c11 -Wall -Werror dri3-export.c -o dri3-export && ./dri3-export
+#include <stdlib.h>
 #include "../src/main/cpp/lorie/dri3-export.h"
 #include <assert.h>
 
@@ -20,9 +21,11 @@ static void modifiers(void) {
     uint64_t *list = NULL;
     assert(lorieDri3ExportModifiers(32, DRM_FORMAT_ARGB8888, &count, &list));
     assert(count == 1 && list[0] == DRM_FORMAT_MOD_LINEAR);
+    free(list); // the DRI3 core frees the list, so it must be heap memory
     count = 99;
     assert(lorieDri3ExportModifiers(24, DRM_FORMAT_XRGB8888, &count, &list));
     assert(count == 1 && list[0] == DRM_FORMAT_MOD_LINEAR);
+    free(list);
     // Nothing is advertised for a depth that is not exported, or for the other depth's format
     assert(!lorieDri3ExportModifiers(16, DRM_FORMAT_ARGB8888, &count, &list));
     assert(!lorieDri3ExportModifiers(32, DRM_FORMAT_XRGB8888, &count, &list));
