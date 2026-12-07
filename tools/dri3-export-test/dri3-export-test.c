@@ -48,11 +48,29 @@ int main(int argc, char **argv) {
     xcb_screen_t *screen = xcb_setup_roots_iterator(xcb_get_setup(c)).data;
 
     xcb_window_t win = xcb_generate_id(c);
-    uint32_t values[] = { screen->white_pixel, XCB_EVENT_MASK_EXPOSURE };
+    // Override-redirect: mapped at once, without waiting for a window manager to place it
+    uint32_t values[] = { screen->white_pixel, 1, XCB_EVENT_MASK_EXPOSURE };
     xcb_create_window(c, XCB_COPY_FROM_PARENT, win, screen->root, 20, 20, WIDTH, HEIGHT, 0, XCB_WINDOW_CLASS_INPUT_OUTPUT,
-                      screen->root_visual, XCB_CW_BACK_PIXEL | XCB_CW_EVENT_MASK, values);
-    xcb_composite_redirect_window(c, win, XCB_COMPOSITE_REDIRECT_MANUAL);
+                      screen->root_visual, XCB_CW_BACK_PIXEL | XCB_CW_OVERRIDE_REDIRECT | XCB_CW_EVENT_MASK, values);
+    free(xcb_composite_query_version_reply(c, xcb_composite_query_version(c, 0, 4), NULL));
+    xcb_generic_error_t *redirectError =
+        xcb_request_check(c, xcb_composite_redirect_window_checked(c, win, XCB_COMPOSITE_REDIRECT_MANUAL));
+    // BadAccess: a compositing window manager already redirects every window, so ours is redirected too and its
+    // pixmap can still be named
+    if (redirectError && redirectError->error_code != XCB_ACCESS) {
+        fprintf(stderr, "FAIL: RedirectWindow failed (error %d)\n", redirectError->error_code);
+        return 1;
+    }
+    free(redirectError);
     xcb_map_window(c, win);
+    xcb_flush(c);
+    // Viewable once the server sends its first Expose; NameWindowPixmap needs a viewable window
+    for (xcb_generic_event_t *ev; (ev = xcb_wait_for_event(c));) {
+        int expose = (ev->response_type & 0x7f) == XCB_EXPOSE;
+        free(ev);
+        if (expose)
+            break;
+    }
 
     xcb_gcontext_t gc = xcb_generate_id(c);
     xcb_create_gc(c, gc, win, 0, NULL);
@@ -63,7 +81,11 @@ int main(int argc, char **argv) {
         xcb_poly_fill_rectangle(c, win, gc, 1, &r);
     }
     xcb_pixmap_t pixmap = xcb_generate_id(c);
-    xcb_composite_name_window_pixmap(c, win, pixmap);
+    xcb_generic_error_t *nameError = xcb_request_check(c, xcb_composite_name_window_pixmap_checked(c, win, pixmap));
+    if (nameError) {
+        fprintf(stderr, "FAIL: NameWindowPixmap failed (error %d)\n", nameError->error_code);
+        return 1;
+    }
 
     // The reply to the round trip leaves the server after its drawing was waited for (the coherence rule):
     // the buffer must be right by the time it arrives.
