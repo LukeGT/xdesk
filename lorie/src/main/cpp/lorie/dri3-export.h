@@ -6,6 +6,7 @@
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
+#include <stdlib.h>
 
 #ifndef DRM_FORMAT_ARGB8888
 #define DRM_FORMAT_ARGB8888 0x34325241u   // 'A' 'R' '2' '4'
@@ -40,16 +41,20 @@ static inline bool lorieDri3ExportFormat(uint8_t depth, uint8_t bpp, uint32_t *f
 
 /**
  * The modifiers a drawable of the given depth can be exported with: LINEAR for depth 24 and 32, none otherwise.
- * Returns false (nothing to advertise) when the format does not match the depth's format.
+ * Returns false (nothing to advertise) when the format does not match the depth's format, or on allocation
+ * failure; on success the caller owns the malloc'd list.
  */
 static inline bool lorieDri3ExportModifiers(uint8_t depth, uint32_t format, uint32_t *numModifiers, uint64_t **modifiers) {
-    static uint64_t linear = DRM_FORMAT_MOD_LINEAR;
     uint32_t expected;
 
     if (!lorieDri3ExportFormat(depth, 32, &expected) || expected != format)
         return false;
+    // The DRI3 core frees what get_drawable_modifiers returns (dri3_get_supported_modifiers), so heap memory
+    *modifiers = malloc(sizeof(**modifiers));
+    if (!*modifiers)
+        return false;
+    (*modifiers)[0] = DRM_FORMAT_MOD_LINEAR;
     *numModifiers = 1;
-    *modifiers = &linear;
     return true;
 }
 
