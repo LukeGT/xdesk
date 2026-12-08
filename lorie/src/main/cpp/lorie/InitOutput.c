@@ -1774,11 +1774,9 @@ static PixmapPtr loriePixmapFromFds(ScreenPtr screen, CARD8 num_fds, const int *
 
 // XDesk: the formats come from dri3-export.h, so depth 24 windows (XRGB8888) pass dri3_get_supported_modifiers too.
 static int lorieGetFormats(__unused ScreenPtr screen, CARD32 *num_formats, CARD32 **formats) {
-    static CARD32 list[LORIE_DRI3_EXPORT_NUM_FORMATS];
-    for (unsigned i = 0; i < LORIE_DRI3_EXPORT_NUM_FORMATS; i++)
-        list[i] = LORIE_DRI3_EXPORT_FORMATS[i];
-    *num_formats = LORIE_DRI3_EXPORT_NUM_FORMATS;
-    *formats = list;
+    static CARD32 format = DRM_FORMAT_ARGB8888;
+    *num_formats = 1;
+    *formats = &format;
     return TRUE;
 }
 
@@ -1840,20 +1838,16 @@ static int lorieFdsFromPixmap(ScreenPtr screen, PixmapPtr pixmap, int *fds, uint
     return exportPixmap(screen, pixmap, fds, strides, offsets, modifier);
 }
 
-// Only what lorieFdsFromPixmap can hand out is advertised: LINEAR, for depth 24 and 32.
-static int lorieGetDrawableModifiers(DrawablePtr drawable, uint32_t format, uint32_t *num_modifiers, uint64_t **modifiers) {
-    if (!lorieExportBackend())
-        return FALSE;
-    return lorieDri3ExportModifiers(drawable->depth, format, num_modifiers, modifiers);
-}
-
+// XDesk: no per-drawable modifiers. A compositor binding a window pixmap (BufferFromPixmap) never asks for them;
+// advertising LINEAR here makes the client's Mesa allocate its own window buffers as LINEAR dma-bufs instead of
+// XDesk's AHardwareBuffer path, and GL clients drawing that way (plasmashell) get killed.
 static dri3_screen_info_rec lorieDri3Info = {
         .version = 2,
         .fds_from_pixmap = lorieFdsFromPixmap,
         .pixmap_from_fds = loriePixmapFromFds,
         .get_formats = lorieGetFormats,
         .get_modifiers = lorieGetModifiers,
-        .get_drawable_modifiers = lorieGetDrawableModifiers
+        .get_drawable_modifiers = FalseNoop
 };
 
 static GLboolean drawableSwapBuffers(unused ClientPtr client, unused __GLXdrawable * drawable) { return TRUE; }
