@@ -957,6 +957,18 @@ final class BuiltinLinux {
         return out;
     }
 
+    /** An input method (fcitx5) runs in it: the same thing xdesk status reports for Termux's X (INPUT.md §5.2). Reads /proc. */
+    boolean imeRunning() {
+        if (state() != State.RUNNING) return false;
+        for (int p : ours()) {
+            String cmd = cmdline(p);
+            int sp = cmd.indexOf(' ');
+            String exe = sp < 0 ? cmd : cmd.substring(0, sp);
+            if (exe.equals("fcitx5") || exe.endsWith("/fcitx5")) return true;
+        }
+        return false;
+    }
+
     private volatile boolean desktopWanted;
     private volatile long desktopCheckedAt;
     private volatile boolean desktopSeen;

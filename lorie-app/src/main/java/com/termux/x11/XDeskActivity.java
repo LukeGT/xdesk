@@ -6348,8 +6348,9 @@ public class XDeskActivity extends Activity {
 
     /** 两种输出最后都到这里：xdesk 说的东西放到 App 别处读的地方。 */
     private void applyTermuxState(TermuxState s) {
-        // Its listener sets the key mode (keyModeFollows)
-        Devices.get(this).setXIme(s.x && s.xIme);
+        // Its listener sets the key mode (keyModeFollows). With the built-in Linux shown the status is about another X
+        if (XServers.isBuiltin(XServers.shown())) syncBuiltinXIme();
+        else Devices.get(this).setXIme(s.x && s.xIme);
         Devices.get(this).setXLayout(s.xLayout);
         prefs.edit().putString(PREF_SESSIONS, String.join("\n", s.sessions)).apply();
         // Just after XDesk started or switched a session xdesk may still report none, or the one being replaced
@@ -6477,9 +6478,19 @@ public class XDeskActivity extends Activity {
         Devices.get(this).setLinuxRunning(runningSession);
     }
 
+    /** The built-in Linux's own input method check, off the main thread (it reads /proc); the same rule as xdesk status. */
+    private void syncBuiltinXIme() {
+        if (!XServers.isBuiltin(XServers.shown())) return;
+        new Thread(() -> {
+            boolean runs = BuiltinLinux.get(this).imeRunning();
+            ui.post(() -> { if (XServers.isBuiltin(XServers.shown())) Devices.get(this).setXIme(runs); });
+        }, "builtin-linux-ime").start();
+    }
+
     /** xdesk list and status, read without first showing the saved state as refreshTermux does. */
     private final Runnable syncTermux = new Runnable() {
         @Override public void run() {
+            syncBuiltinXIme();
             if (isFinishing() || isDestroyed() || !installed(PKG_TERMUX) || checkSelfPermission(PERM) != PackageManager.PERMISSION_GRANTED) return;
             TermuxCommand.run(XDeskActivity.this, TERMUX_STATE_COMMAND, new TermuxCommand.Callback() {
                 @Override public void onOutput(String stdout) { if (!isDestroyed()) parseTermuxState(stdout); }
@@ -7307,6 +7318,7 @@ public class XDeskActivity extends Activity {
         // Its start failed (or it was stopped) while a program of it waited for its X
         BuiltinLinux bl = BuiltinLinux.get(XDeskActivity.this);
         BuiltinLinux.State st = bl.state();
+        syncBuiltinXIme();
         if (desktopThen != null && Boolean.TRUE.equals(desktopWantBuiltin)
                 && (st == BuiltinLinux.State.STOPPED || st == BuiltinLinux.State.NOT_INSTALLED)) {
             desktopFailedToConnect();
@@ -7326,6 +7338,9 @@ public class XDeskActivity extends Activity {
             AudioPlayer audio = session.audio();
             if (audio != null) audio.reconnect();
             Devices.get(XDeskActivity.this).touch();
+            // Termux's X is read by xdesk status; the built-in Linux's is checked here, and nothing is left of it once gone
+            if (XServers.isBuiltin(XServers.shown())) syncBuiltinXIme();
+            else if (XServers.shown() == null) Devices.get(XDeskActivity.this).setXIme(false);
             if (!session.isActive() || !session.isConnected() || XServers.shown() == null) return;
             if (desktopThen != null) {
                 desktopConnected();
