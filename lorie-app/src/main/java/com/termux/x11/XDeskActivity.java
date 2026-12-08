@@ -4916,6 +4916,19 @@ public class XDeskActivity extends Activity {
             && !keyboardOpen && !softKeysAsked;
     }
 
+    /**
+     * The X desktop's window is on the display this window is on (the phone's own, mirrored to glasses for one), or has
+     * no display of its own any more (desktopDisplay). Then the keyboard that types here is the desktop's: there is no
+     * external display to hand keys on to, so ownership.forwarded() (the keys and mouse "on the external display", or
+     * the old takeover) does not apply. phoneForwards() still says whether the user gave the keys back to the phone.
+     */
+    private boolean desktopOnOwnDisplay() {
+        if (desktopDisplay() == null) return true;
+        MainActivity m = MainActivity.getInstance("");
+        android.view.Display theirs = m != null ? m.getDisplay() : null, mine = getDisplay();
+        return theirs != null && mine != null && theirs.getDisplayId() == mine.getDisplayId();
+    }
+
     /** The target composes what a physical keyboard types: a Mac or the X side with its own input method. */
     private boolean rawKeys() {
         return client == MacLogin.INPUT || macRawKeys() || xRawKeys() || builtinRawKeys();
@@ -4934,7 +4947,8 @@ public class XDeskActivity extends Activity {
         boolean builtinRaw = builtinRawKeys();
         boolean keyboardFocus = hasWindowFocus() || (linuxDesktop && desktopTaken);
         InputSink next = activityStarted && keyboardFocus && (linuxDesktop || builtinRaw || client instanceof ScreenShareInput)
-                && !apps.isActive() && ownership.forwarded() && !phoneTyping() ? client : null;
+                && !apps.isActive() && (ownership.forwarded() || builtinRaw && desktopOnOwnDisplay() && phoneForwards())
+                && !phoneTyping() ? client : null;
         if (capturedDesktop == next && capturedBuiltin == builtinRaw) return;
         capturedBuiltin = builtinRaw;
         if (capturedDesktop != null) {
