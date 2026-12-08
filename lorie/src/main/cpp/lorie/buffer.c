@@ -760,6 +760,7 @@ bool LorieBuffer_exportDmaBuf(AHardwareBuffer* buffer, int* outFd, uint32_t* out
     const struct lorie_native_handle *handle;
     int fd = -1, dmaBuf;
 
+    // If the symbol is missing (an Android without it) the export is refused cleanly: false, no fd, the client falls back.
     GetNativeHandleFn getNativeHandle = (GetNativeHandleFn) dlsym(RTLD_DEFAULT, "AHardwareBuffer_getNativeHandle");
     check(!getNativeHandle, "AHardwareBuffer_getNativeHandle is not available");
     if (__builtin_available(android 26, *))
