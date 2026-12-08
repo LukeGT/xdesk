@@ -1799,7 +1799,7 @@ Bool lorieDri3ExportEnabled(void) {
     static int enabled = -1;
     if (enabled < 0) {
         const char *e = getenv("TERMUX_X11_DRI3_EXPORT");
-        enabled = !(e && !strcmp(e, "0")) && access("/data/local/tmp/xdesk-dri3-export-off", F_OK) != 0; // test only: A/B switch without a rebuild
+        enabled = !(e && !strcmp(e, "0")) && access("/data/data/io.github.n2ray.xdesk.x11.dri3test/files/dri3-export-off", F_OK) != 0; // test only: A/B switch without a rebuild
         log(INFO, "DRI3 export %s", enabled ? "on" : "off");
     }
     return enabled;
