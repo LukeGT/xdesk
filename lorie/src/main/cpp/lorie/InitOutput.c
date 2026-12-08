@@ -1772,7 +1772,6 @@ static PixmapPtr loriePixmapFromFds(ScreenPtr screen, CARD8 num_fds, const int *
     return NULL;
 }
 
-// XDesk: the formats come from dri3-export.h, so depth 24 windows (XRGB8888) pass dri3_get_supported_modifiers too.
 static int lorieGetFormats(__unused ScreenPtr screen, CARD32 *num_formats, CARD32 **formats) {
     static CARD32 format = DRM_FORMAT_ARGB8888;
     *num_formats = 1;
