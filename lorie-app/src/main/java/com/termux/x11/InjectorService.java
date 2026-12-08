@@ -1091,6 +1091,7 @@ public class InjectorService extends IInjector.Stub {
             macKeys.finish();
             macKeys = null;
         }
+        Log.i(TAG, "keyboard capture " + (target != null ? "on" : "off") + ", pointers " + macPointers + ", linked " + linked);
         if (target != null && !sessionOver && linked) {
             macKeys = new MacKeyboard(target, macPointers);
             macKeys.start();

@@ -50,6 +50,7 @@ final class MacKeyboard extends Thread {
             boolean combo = caps == (Evdev.CAP_KEYBOARD | Evdev.CAP_MOUSE);
             if ((caps == Evdev.CAP_KEYBOARD || combo && takeCombos) && !UhidKeyboard.NAME.equals(name)
                     && Evdev.grabIdleKeyboard(fd)) {
+                Log.i("XDeskInjector", "keyboard grabbed: " + node + " " + name + (combo ? " (with pointer)" : ""));
                 devices.put(node, fd);
                 names.put(fd, name);
                 if (combo) combos.add(fd);

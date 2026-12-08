@@ -268,6 +268,7 @@ final class AppSession {
     private final ServiceConnection connection = new ServiceConnection() {
         @Override public void onServiceConnected(ComponentName name, IBinder binder) {
             ui.removeCallbacks(bindTimeout);
+            ui.removeCallbacks(audioBindTimeout);
             boolean audioOnly = !active && audioBinding;
             audioBinding = false;
             if ((!active && !audioOnly) || binder == null || !binder.pingBinder()) return;
@@ -308,7 +309,11 @@ final class AppSession {
                         ui.post(() -> {
                             if (injector == i) {
                                 audioRoute.attachInjector(i);
-                                if (macKeyboard != null) macKeyboard(macKeyboard);
+                                // A new injector knows neither the capture nor whether it takes keyboards' pointers
+                                if (macKeyboard != null) {
+                                    macKeyboardPointers(macPointers);
+                                    macKeyboard(macKeyboard);
+                                }
                             }
                         });
                         clearLeftDensities(i, Display.INVALID_DISPLAY);
@@ -330,6 +335,7 @@ final class AppSession {
     private final Runnable cursorTimer = this::updateCursor;
     private final Runnable cursorHide = this::hideTouchCursor;
 
+    private static final long AUDIO_BIND_TIMEOUT_MS = 15000;
     private final Runnable rebind = this::rebindInjector;
 
     private final Runnable bindTimeout = () -> fail(text(viaShell ? R.string.xd_app_no_answer : R.string.xd_app_shizuku_no_start));
@@ -1035,8 +1041,10 @@ final class AppSession {
 
     /** Shizuku 或内置服务就绪就连上，声音输出才选得准。没有就算了：Termux 桌面不需要它们，也不弹授权。 */
     private IMacKeyboard macKeyboard;
+    private boolean macPointers;
     /** Before macKeyboard: keyboards with a pointer are taken too, and the pointer goes to the target. */
     void macKeyboardPointers(boolean on) {
+        macPointers = on;
         IInjector i = injector;
         try { if (i != null) i.macKeyboardPointers(on); }
         catch (RemoteException | RuntimeException e) { Log.w(TAG, "Mac keyboard pointers", e); }
@@ -1051,10 +1059,27 @@ final class AppSession {
         } else if (target != null) connectForAudio();
     }
 
+    /** An audio-only bind that never answered would block every later one: after this it is given up on. */
+    private final Runnable audioBindTimeout = this::audioBindGaveUp;
+
+    private void audioBindGaveUp() {
+        if (!audioBinding) return;
+        Log.w(TAG, "audio only bind: no answer, giving up");
+        audioBinding = false;
+        audioRoute.setPending(false);
+    }
+
     void connectForAudio() {
-        if (injector != null || audioBinding || active || stopping || !injectorReady()) return;
+        if (injector != null || audioBinding || active || stopping || !injectorReady()) {
+            Log.i(TAG, "injector for audio/keyboard not started: injector " + (injector != null) + ", binding " + audioBinding
+                + ", app session " + active + ", stopping " + stopping + ", ready " + injectorReady());
+            return;
+        }
         audioBinding = true;
         audioRoute.setPending(true);
+        Log.i(TAG, "injector for audio/keyboard: binding " + (shizukuState() == SHIZUKU_READY ? "through Shizuku" : "through the built-in server"));
+        ui.removeCallbacks(audioBindTimeout);
+        ui.postDelayed(audioBindTimeout, AUDIO_BIND_TIMEOUT_MS);
         try {
             connectInjector();
         } catch (RuntimeException e) {
