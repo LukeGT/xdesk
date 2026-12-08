@@ -1079,6 +1079,12 @@ public class InjectorService extends IInjector.Stub {
     }
 
     private MacKeyboard macKeys;
+    private boolean macPointers;
+
+    @Override public synchronized void macKeyboardPointers(boolean on) {
+        macPointers = on;
+        if (macKeys != null) macKeys.setCombos(on);
+    }
 
     @Override public synchronized void macKeyboard(IMacKeyboard target) {
         if (macKeys != null) {
@@ -1086,7 +1092,7 @@ public class InjectorService extends IInjector.Stub {
             macKeys = null;
         }
         if (target != null && !sessionOver && linked) {
-            macKeys = new MacKeyboard(target);
+            macKeys = new MacKeyboard(target, macPointers);
             macKeys.start();
         }
     }

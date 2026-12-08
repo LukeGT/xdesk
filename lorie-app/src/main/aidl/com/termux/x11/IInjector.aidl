@@ -118,4 +118,6 @@ interface IInjector {
     oneway void pointerAt(int x, int y) = 51;
     // The privacy cover: the external screen's Android apps without sound while it hides them (CoverMute).
     oneway void muteApps(boolean on) = 52;
+    // macKeyboard also takes keyboards that carry a pointer (most Bluetooth ones), and passes on that pointer.
+    oneway void macKeyboardPointers(boolean on) = 54;
 }

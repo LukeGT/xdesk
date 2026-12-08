@@ -4923,6 +4923,9 @@ public class XDeskActivity extends Activity {
 
     /** The input connection follows rawKeys(). Cheap when nothing changed; called wherever one of its parts may have. */
     private InputSink capturedDesktop;
+    private boolean capturedBuiltin;
+    /** X buttons the captured keyboard's own pointer holds down. */
+    private final java.util.HashSet<Integer> pointerButtons = new java.util.HashSet<>();
     private IMacKeyboard capturedKeys;
 
     private void syncDesktopKeyboard() {
@@ -4932,9 +4935,11 @@ public class XDeskActivity extends Activity {
         boolean keyboardFocus = hasWindowFocus() || (linuxDesktop && desktopTaken);
         InputSink next = activityStarted && keyboardFocus && (linuxDesktop || builtinRaw || client instanceof ScreenShareInput)
                 && !apps.isActive() && ownership.forwarded() && !phoneTyping() ? client : null;
-        if (capturedDesktop == next) return;
+        if (capturedDesktop == next && capturedBuiltin == builtinRaw) return;
+        capturedBuiltin = builtinRaw;
         if (capturedDesktop != null) {
             keysIn.cancel();
+            releasePointerButtons();
             if (capturedDesktop instanceof ScreenShareInput) ((ScreenShareInput) capturedDesktop).releaseAll();
             heldModifiers.clear();
         }
@@ -4945,6 +4950,7 @@ public class XDeskActivity extends Activity {
             @Override public void reset() { ui.post(() -> {
                 if (capturedKeys != this) return;
                 keysIn.cancel();
+                releasePointerButtons();
                 if (next instanceof ScreenShareInput) ((ScreenShareInput) next).releaseAll();
                 modifiers.clear();
                 shortcutKeys.clear();
@@ -4984,8 +4990,28 @@ public class XDeskActivity extends Activity {
                 if (shortcut || (linuxDesktop && desktopTaken) || builtinRaw) physicalKey(event, false);
                 else getWindow().injectInputEvent(event);
             }); }
+            // The keyboard's own mouse, a combo device (most Bluetooth keyboards have one): to X, as Android had no use for it
+            @Override public void pointer(int dx, int dy, int wheel, int hwheel) { ui.post(() -> {
+                if (capturedKeys != this) return;
+                if (dx != 0 || dy != 0) mouseIn.move(dx, dy);
+                if (wheel != 0 || hwheel != 0) mouseIn.scroll(-wheel, hwheel);
+            }); }
+            @Override public void button(int code, boolean down) { ui.post(() -> {
+                if (capturedKeys != this) return;
+                // BTN_LEFT, BTN_RIGHT, BTN_MIDDLE; the rest has no X button here
+                int x = code == 272 ? 1 : code == 273 ? 3 : code == 274 ? 2 : 0;
+                if (x == 0) return;
+                if (down) pointerButtons.add(x); else if (!pointerButtons.remove(x)) return;
+                mouseIn.button(x, down);
+            }); }
         };
+        apps.macKeyboardPointers(builtinRaw);
         apps.macKeyboard(capturedKeys);
+    }
+
+    private void releasePointerButtons() {
+        for (int x : new java.util.ArrayList<>(pointerButtons)) mouseIn.button(x, false);
+        pointerButtons.clear();
     }
 
     private void syncKeyMode() {

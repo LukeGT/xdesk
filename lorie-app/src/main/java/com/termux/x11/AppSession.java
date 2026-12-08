@@ -1035,6 +1035,13 @@ final class AppSession {
 
     /** Shizuku 或内置服务就绪就连上，声音输出才选得准。没有就算了：Termux 桌面不需要它们，也不弹授权。 */
     private IMacKeyboard macKeyboard;
+    /** Before macKeyboard: keyboards with a pointer are taken too, and the pointer goes to the target. */
+    void macKeyboardPointers(boolean on) {
+        IInjector i = injector;
+        try { if (i != null) i.macKeyboardPointers(on); }
+        catch (RemoteException | RuntimeException e) { Log.w(TAG, "Mac keyboard pointers", e); }
+    }
+
     void macKeyboard(IMacKeyboard target) {
         macKeyboard = target;
         IInjector i = injector;
