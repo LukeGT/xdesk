@@ -81,7 +81,7 @@ public class XDeskActivity extends Activity {
     private static final String PREF_SCROLL_SPEED = "pad_scroll_speed", PREF_COVER = "cover_external";
     /** Input settings of INPUT.md §12 and §5: one for every device. */
     private static final String PREF_NATURAL_SCROLL = "natural_scroll", PREF_TRANSLATE_MODIFIERS = "translate_modifiers",
-        PREF_KEYS_VIA_IME = "keys_via_ime", PREF_IME_CORRECTIONS = "ime_corrections";
+        PREF_KEYS_VIA_IME = "keys_via_ime", PREF_IME_CORRECTIONS = "ime_corrections", PREF_BUILTIN_RAW_KEYS = "builtin_raw_keys";
     private static final String PREF_OUTPUT = "audio_output", PREF_WIDTH = "desktop_width", PREF_SPEED = "pad_speed",
         // Seconds without a touch before the phone dims; 0 is off. The old boolean key is read once.
         PREF_DIM = "dim_after_s", PREF_DIM_OLD = "dim_idle",
@@ -1871,6 +1871,8 @@ public class XDeskActivity extends Activity {
 
     @Override protected void onPause() {
         resumed = false;
+        // Gives the keyboard back to Android: another app is in front
+        syncDesktopKeyboard();
         // A timer left behind would dim the phone's window while another app is in front, and it would stay dim
         ui.removeCallbacks(dim);
         if (dimmed) setDimmed(false);
@@ -4355,6 +4357,10 @@ public class XDeskActivity extends Activity {
             updateStatus();
             syncKeyMode();
         });
+        s.switchRow(keys, getString(R.string.xd_builtin_raw_keys), getString(R.string.xd_builtin_raw_keys_note), prefs.getBoolean(PREF_BUILTIN_RAW_KEYS, true), on -> {
+            prefs.edit().putBoolean(PREF_BUILTIN_RAW_KEYS, on).apply();
+            syncKeyMode();
+        });
         s.switchRow(keys, getString(R.string.xd_ime_corrections), getString(R.string.xd_ime_corrections_note), prefs.getBoolean(PREF_IME_CORRECTIONS, true), on -> {
             prefs.edit().putBoolean(PREF_IME_CORRECTIONS, on).apply();
             if (keyView != null) keyView.bridge().setCorrections(on);
@@ -4897,9 +4903,22 @@ public class XDeskActivity extends Activity {
             prefs.getBoolean(PREF_KEYS_VIA_IME, true));
     }
 
+    /**
+     * Built-in Linux in front of a physical keyboard: its keys are taken from Android (the injector grabs the keyboard,
+     * see syncDesktopKeyboard) and go to X as the scan codes they are, whatever the X side's input method. Android's
+     * own key handling would swallow Meta and Home and mangle chords such as Ctrl+Backspace. Off by a setting.
+     */
+    private boolean builtinRawKeys() {
+        InputSink c = client;
+        return prefs.getBoolean(PREF_BUILTIN_RAW_KEYS, true) && resumed && hasWindowFocus()
+            && session.isActive() && session.isConnected() && XServers.isBuiltin(XServers.shown())
+            && c != null && (c == session.input() || c instanceof WindowScopedInput)
+            && !keyboardOpen && !softKeysAsked;
+    }
+
     /** The target composes what a physical keyboard types: a Mac or the X side with its own input method. */
     private boolean rawKeys() {
-        return client == MacLogin.INPUT || macRawKeys() || xRawKeys();
+        return client == MacLogin.INPUT || macRawKeys() || xRawKeys() || builtinRawKeys();
     }
 
     /** The input connection follows rawKeys(). Cheap when nothing changed; called wherever one of its parts may have. */
@@ -4909,8 +4928,9 @@ public class XDeskActivity extends Activity {
     private void syncDesktopKeyboard() {
         // WindowScopedInput belongs to the single-window switcher. Only the bare X desktop owns Alt+Tab.
         boolean linuxDesktop = client instanceof DesktopInput && client == session.input();
+        boolean builtinRaw = builtinRawKeys();
         boolean keyboardFocus = hasWindowFocus() || (linuxDesktop && desktopTaken);
-        InputSink next = activityStarted && keyboardFocus && (linuxDesktop || client instanceof ScreenShareInput)
+        InputSink next = activityStarted && keyboardFocus && (linuxDesktop || builtinRaw || client instanceof ScreenShareInput)
                 && !apps.isActive() && ownership.forwarded() && !phoneTyping() ? client : null;
         if (capturedDesktop == next) return;
         if (capturedDesktop != null) {
@@ -4960,7 +4980,8 @@ public class XDeskActivity extends Activity {
                     shortcutKeys.add(scan);
                 }
                 boolean shortcut = value == 0 ? shortcutKeys.remove(scan) : shortcutKeys.contains(scan);
-                if (shortcut || (linuxDesktop && desktopTaken)) physicalKey(event, false);
+                // Built-in Linux: every key goes to X as a scan code, none through the phone's input method
+                if (shortcut || (linuxDesktop && desktopTaken) || builtinRaw) physicalKey(event, false);
                 else getWindow().injectInputEvent(event);
             }); }
         };
@@ -7326,6 +7347,8 @@ public class XDeskActivity extends Activity {
             AudioPlayer audio = session.audio();
             if (audio != null) audio.reconnect();
             Devices.get(XDeskActivity.this).touch();
+            // The grab of Built-in Linux's keyboard follows which X is shown
+            syncDesktopKeyboard();
             if (!session.isActive() || !session.isConnected() || XServers.shown() == null) return;
             if (desktopThen != null) {
                 desktopConnected();
