@@ -422,6 +422,8 @@
     <string name="xd_natural_scroll">Natural scrolling</string>
     <string name="xd_natural_scroll_note">Content follows your fingers</string>
     <string name="xd_keys_via_ime">Keyboard through the phone\'s input method</string>
+    <string name="xd_builtin_raw_keys">Physical keyboard straight to Built-in Linux</string>
+    <string name="xd_builtin_raw_keys_note">While Built-in Linux is in front, take the keyboard from Android and send its keys to Linux as they are (Meta, Home and shortcuts included). Needs the input service</string>
     <string name="xd_keys_via_ime_note">Type into Linux and Macs with the phone\'s input method</string>
     <string name="xd_ime_corrections">Input method corrections</string>
     <string name="xd_ime_corrections_note">Suggestions and autocorrect</string>

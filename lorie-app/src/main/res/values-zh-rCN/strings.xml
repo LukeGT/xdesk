@@ -401,6 +401,8 @@
     <string name="xd_natural_scroll">自然滚动</string>
     <string name="xd_natural_scroll_note">内容跟着手指走</string>
     <string name="xd_keys_via_ime">键盘先交给手机输入法</string>
+    <string name="xd_builtin_raw_keys">物理键盘直通内置 Linux</string>
+    <string name="xd_builtin_raw_keys_note">内置 Linux 在前台时，把键盘从 Android 手里接过来，按键原样交给 Linux（含 Meta、Home 和快捷键）。需要输入服务</string>
     <string name="xd_keys_via_ime_note">给 Linux 和 Mac 打字时用手机输入法</string>
     <string name="xd_ime_corrections">输入法改错</string>
     <string name="xd_ime_corrections_note">联想和自动改正</string>
