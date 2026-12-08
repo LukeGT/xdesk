@@ -574,9 +574,14 @@ public class LorieView extends SurfaceView implements InputStub {
         updateViewport();
     }
 
+    /** Every wheel and touchpad scroll goes through sendMouseWheelEvent, so inverting here covers them all. */
+    private volatile boolean naturalScrolling;
+
     @Override
     public void sendMouseWheelEvent(float deltaX, float deltaY) {
-        sendMouseEvent(deltaX, deltaY, BUTTON_SCROLL, false, true);
+        // X derives smooth scroll and the legacy button 4/5/6/7 emulation from the sign of the same valuator delta.
+        float sign = naturalScrolling ? -1 : 1;
+        sendMouseEvent(sign * deltaX, sign * deltaY, BUTTON_SCROLL, false, true);
     }
 
     static final Set<Integer> imeBuggyKeys = Set.of(
@@ -629,6 +634,7 @@ public class LorieView extends SurfaceView implements InputStub {
         String filtering = p.displayFilteringMode.get();
         setFiltering(mNativeContext, "nearest".equals(filtering) ? GLES20.GL_NEAREST : GLES20.GL_LINEAR);
         setFollowCursorPan(mNativeContext, p.zoomFollowsCursor.get());
+        naturalScrolling = p.naturalScrolling.get();
         hardwareKbdScancodesWorkaround = p.hardwareKbdScancodesWorkaround.get();
         clipboardSyncEnabled = p.clipboardEnable.get();
         setClipboardSyncEnabled(mNativeContext, clipboardSyncEnabled, clipboardSyncEnabled);
