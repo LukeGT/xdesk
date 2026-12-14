@@ -400,6 +400,8 @@
     <string name="xd_scroll_speed_note">也管手机上接的鼠标滚轮</string>
     <string name="xd_natural_scroll">自然滚动</string>
     <string name="xd_natural_scroll_note">内容跟着手指走</string>
+    <string name="xd_natural_wheel">自然滚动（鼠标滚轮）</string>
+    <string name="xd_natural_wheel_note">滚轮向下，内容跟着向下</string>
     <string name="xd_keys_via_ime">键盘先交给手机输入法</string>
     <string name="xd_keys_via_ime_note">给 Linux 和 Mac 打字时用手机输入法</string>
     <string name="xd_ime_corrections">输入法改错</string>
