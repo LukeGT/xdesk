@@ -81,7 +81,7 @@ public class XDeskActivity extends Activity {
     private static final String PREF_SCROLL_SPEED = "pad_scroll_speed", PREF_COVER = "cover_external";
     /** Input settings of INPUT.md §12 and §5: one for every device. */
     private static final String PREF_NATURAL_SCROLL = "natural_scroll", PREF_TRANSLATE_MODIFIERS = "translate_modifiers",
-        PREF_KEYS_VIA_IME = "keys_via_ime", PREF_IME_CORRECTIONS = "ime_corrections";
+        PREF_KEYS_VIA_IME = "keys_via_ime", PREF_IME_CORRECTIONS = "ime_corrections", PREF_SMOOTH_ACCEL = "smooth_accel";
     private static final String PREF_OUTPUT = "audio_output", PREF_WIDTH = "desktop_width", PREF_SPEED = "pad_speed",
         // Seconds without a touch before the phone dims; 0 is off. The old boolean key is read once.
         PREF_DIM = "dim_after_s", PREF_DIM_OLD = "dim_idle",
@@ -2621,6 +2621,7 @@ public class XDeskActivity extends Activity {
         wheelSpeed = prefs.getFloat(PREF_SCROLL_SPEED, 1f);
         // 自然滚动：所有设备共用一个设置（INPUT.md §12），默认开
         touchpad.setNaturalScroll(prefs.getBoolean(PREF_NATURAL_SCROLL, true));
+        touchpad.setSmoothAccel(prefs.getBoolean(PREF_SMOOTH_ACCEL, false));
         frame.addView(touchpad, new FrameLayout.LayoutParams(-1, -1));
         directTouch = new DirectTouchView(this, new DirectTouchView.Sink() {
             // 经 Router：切换器开着时光标和点按给它
@@ -4428,6 +4429,10 @@ public class XDeskActivity extends Activity {
             prefs.edit().putBoolean(PREF_NATURAL_SCROLL, on).apply();
             touchpad.setNaturalScroll(on);
             updateReceiverSettings();
+        });
+        s.switchRow(input, getString(R.string.xd_smooth_accel), getString(R.string.xd_smooth_accel_note), prefs.getBoolean(PREF_SMOOTH_ACCEL, false), on -> {
+            prefs.edit().putBoolean(PREF_SMOOTH_ACCEL, on).apply();
+            touchpad.setSmoothAccel(on);
         });
         LinearLayout keys = s.section(c, getString(R.string.xd_linux_keyboard));
         s.switchRow(keys, getString(R.string.xd_keys_via_ime), getString(R.string.xd_keys_via_ime_note), prefs.getBoolean(PREF_KEYS_VIA_IME, true), on -> {

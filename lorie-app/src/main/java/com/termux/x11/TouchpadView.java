@@ -3,6 +3,7 @@ package com.termux.x11;
 import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.Paint;
+import android.util.Log;
 import android.view.HapticFeedbackConstants;
 import android.view.MotionEvent;
 import android.view.View;
@@ -50,6 +51,7 @@ final class TouchpadView extends View {
             @Override public void scroll(int phase, float dx, float dy) { output.scroll(phase, dx, dy); }
             @Override public void action(int a, int arg) { output.action(a, arg); }
             @Override public void feedback(int kind) { haptic(TouchpadView.this, kind); }
+            @Override public void accel(float v, float g) { Log.i("XDeskAccel", String.format(java.util.Locale.ROOT, "v_mm_s=%.0f gain=%.2f", v, g)); }
         });
         setBackground(new PadBackground(c, 16));
         hint.setColor(Style.TEXT_DIM);
@@ -82,6 +84,11 @@ final class TouchpadView extends View {
     /** 1 = 默认灵敏度。 */
     void setSpeed(float s) {
         tuning.pointerSpeed = s;
+    }
+
+    /** The smooth (Richards) pointer acceleration instead of the old gain. */
+    void setSmoothAccel(boolean on) {
+        tuning.richards = on;
     }
 
     /** 自然滚动（内容跟着手指走），所有设备共用一个设置。 */

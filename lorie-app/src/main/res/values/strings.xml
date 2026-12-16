@@ -421,6 +421,8 @@
     <string name="xd_scroll_speed_note">Also the wheel of a mouse on the phone</string>
     <string name="xd_natural_scroll">Natural scrolling</string>
     <string name="xd_natural_scroll_note">Content follows your fingers</string>
+    <string name="xd_smooth_accel">Smooth pointer acceleration</string>
+    <string name="xd_smooth_accel_note">Gain follows finger speed in mm/s along a smooth curve</string>
     <string name="xd_keys_via_ime">Keyboard through the phone\'s input method</string>
     <string name="xd_keys_via_ime_note">Type into Linux and Macs with the phone\'s input method</string>
     <string name="xd_ime_corrections">Input method corrections</string>

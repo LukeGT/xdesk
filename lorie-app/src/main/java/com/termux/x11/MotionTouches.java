@@ -55,6 +55,8 @@ final class MotionTouches {
         android.util.DisplayMetrics metrics = v.getResources().getDisplayMetrics();
         t.physicalX = physicalUnitsPerDp(metrics.density, metrics.xdpi);
         t.physicalY = physicalUnitsPerDp(metrics.density, metrics.ydpi);
+        // The screen's real size where the system reports it; the nominal 160 dp an inch otherwise
+        if (metrics.xdpi > 0 && metrics.ydpi > 0) t.mmPerDp = 25.4f * metrics.density / ((metrics.xdpi + metrics.ydpi) / 2);
         t.longPressMs = ViewConfiguration.getLongPressTimeout();
         t.doubleTapMs = ViewConfiguration.getDoubleTapTimeout();
         return t;
