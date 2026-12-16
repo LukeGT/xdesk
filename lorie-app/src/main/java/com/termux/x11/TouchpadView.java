@@ -39,7 +39,7 @@ final class TouchpadView extends View {
 
     void setDesktop(boolean desktop, boolean mac) {
         if (tuning.desktopPad == desktop && tuning.macTracking == mac) return;
-        pad.cancel();
+        cancel();
         tuning.desktopPad = desktop;
         tuning.macTracking = mac;
         tuning.longPressMs = desktop ? Math.max(600, normalLongPress) : normalLongPress;
