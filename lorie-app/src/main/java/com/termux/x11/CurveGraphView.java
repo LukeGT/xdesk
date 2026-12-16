@@ -6,6 +6,9 @@ import android.graphics.DashPathEffect;
 import android.graphics.Paint;
 import android.graphics.Path;
 import android.view.View;
+import android.view.ViewGroup;
+import android.view.ViewTreeObserver;
+import android.widget.ScrollView;
 import io.github.n2ray.xdesk.input.RichardsCurve;
 import java.util.Locale;
 
@@ -36,7 +39,43 @@ final class CurveGraphView extends View {
         mark.setStrokeWidth(density);
         text.setColor(Style.TEXT_DIM);
         text.setTextSize(10 * density);
+        // Opaque and above the rows: it stays on top of the sliders that scroll under it
+        setBackgroundColor(Style.SURFACE);
+        setElevation(density);
         setCurve(curve);
+    }
+
+    private ScrollView scroller;
+    private final ViewTreeObserver.OnScrollChangedListener onScroll = this::pin;
+
+    @Override protected void onAttachedToWindow() {
+        super.onAttachedToWindow();
+        for (android.view.ViewParent p = getParent(); p != null; p = p.getParent()) {
+            if (p instanceof ScrollView) { scroller = (ScrollView) p; break; }
+        }
+        if (scroller != null) scroller.getViewTreeObserver().addOnScrollChangedListener(onScroll);
+    }
+
+    @Override protected void onDetachedFromWindow() {
+        if (scroller != null) scroller.getViewTreeObserver().removeOnScrollChangedListener(onScroll);
+        scroller = null;
+        super.onDetachedFromWindow();
+    }
+
+    @Override protected void onLayout(boolean changed, int l, int t, int r, int b) {
+        super.onLayout(changed, l, t, r, b);
+        pin();
+    }
+
+    /** Like CSS position: sticky: held at the top of the scrolling page while the card's rows pass under it, and carried off with the card's end. */
+    private void pin() {
+        if (scroller == null || !(getParent() instanceof ViewGroup)) return;
+        ViewGroup card = (ViewGroup) getParent();
+        // Positions in the scrolled content from the layout tops, which a translation does not move
+        int natural = getTop();
+        for (View v = card; v != scroller && v.getParent() instanceof View; v = (View) v.getParent()) natural += v.getTop();
+        float room = card.getHeight() - card.getPaddingBottom() - getHeight() - getTop();
+        setTranslationY(Math.max(0, Math.min(scroller.getScrollY() - natural, room)));
     }
 
     /** Draws this curve from now on. */
