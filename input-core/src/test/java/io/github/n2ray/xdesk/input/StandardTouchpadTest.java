@@ -443,7 +443,7 @@ public class StandardTouchpadTest {
         lift(0, 60);
         String line = lastStats().format();
         assertTrue(line, line.startsWith("outcome=tap1 fingers=1 max_fingers=1 contact_ms=60 "));
-        assertTrue(line, line.contains(" trigger=lift landing_gaps_ms=- since_prev_ms=- follow_up=0 drag_after_ms=120 follow_up_ms=200 slop_dp=8.0"));
+        assertTrue(line, line.contains(" trigger=lift landing_gaps_ms=- late_finger_ms=- since_prev_ms=- follow_up=0 drag_after_ms=120 follow_up_ms=200 slop_dp=8.0"));
     }
 
     // Two fingers: Touchpad's scroll, pinch and momentum
@@ -604,5 +604,71 @@ public class StandardTouchpadTest {
     @Test public void theDragGoesTheSameDistanceAtAnySamplingRate() {
         // 60 Hz and 240 Hz samples of one motion, as the unbuffered dispatch delivers them
         assertEquals(dragAt(16), dragAt(4), dragAt(16) * 0.1f);
+    }
+
+    // A second finger after the drag was decided
+
+    private void lateSecondFinger(long after) {
+        land(0, 100, 100, 0);
+        move(0, 130, 100, 10);
+        // Decided as a drag already; the pointer went
+        assertTrue(count("move") > 0);
+        land(1, 200, 130, after);
+        rec.raw.clear();
+        for (int k = 1; k <= 4; k++) moveAll(0, 40, after + 10 * k);
+        lift(0, after + 100);
+        lift(1, after + 110);
+        clock.advance(after + 5000);
+    }
+
+    @Test public void aSecondFingerSoonAfterTheDragDecisionScrolls() {
+        lateSecondFinger(80);
+        assertEquals(0, count("move"));
+        assertEquals(0, count("button"));
+        assertTrue(count("scroll begin") == 1 && count("scroll end") == 1);
+        GestureStats s = lastStats();
+        assertEquals(GestureStats.Outcome.SCROLL, s.outcome);
+        assertTrue(s.late);
+        assertEquals(80, s.lateFingerMs);
+        assertEquals(2, s.fingers);
+        assertEquals(2, s.maxFingers);
+        assertEquals(GestureStats.Trigger.SLOP, s.trigger);
+        assertTrue(s.format(), s.format().contains("late_finger_ms=80"));
+        assertEquals(1, s.gaps);
+        assertEquals(80, s.landingGapsMs[0]);
+    }
+
+    @Test public void aSecondFingerMuchLaterScrollsToo() {
+        // No time cap: a finger that comes down on a moving one is a scroll whenever it comes
+        lateSecondFinger(300);
+        assertEquals(0, count("move"));
+        assertTrue(count("scroll begin") == 1 && count("scroll end") == 1);
+        assertEquals(GestureStats.Outcome.SCROLL, lastStats().outcome);
+        assertEquals(300, lastStats().lateFingerMs);
+    }
+
+    @Test public void aLateFingerThatLiftsQuicklyIsNotATap() {
+        land(0, 100, 100, 0);
+        move(0, 130, 100, 10);
+        land(1, 200, 100, 80);
+        rec.raw.clear();
+        lift(1, 100);
+        lift(0, 110);
+        clock.advance(2000);
+        assertEquals(0, count("button"));
+        assertEquals(GestureStats.Outcome.MULTI, lastStats().outcome);
+    }
+
+    @Test public void aSecondFingerOnAButtonDragReleasesTheButton() {
+        land(0, 100, 100, 0);
+        lift(0, 50);
+        land(0, 100, 100, 100);
+        move(0, 140, 100, 110);
+        assertEquals(1, count("button 1 down"));
+        land(1, 200, 100, 150);
+        assertEquals("button 1 up", rec.raw.get(rec.raw.size() - 1));
+        lift(1, 200);
+        lift(0, 210);
+        assertEquals(GestureStats.Outcome.SPENT, lastStats().outcome);
     }
 }

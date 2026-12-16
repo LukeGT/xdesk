@@ -172,7 +172,7 @@ public final class StandardTouchpad {
                 break;
             case POINTER_DRAG:
                 if (e == Event.MOVE) moveCursor(delta(t, false));
-                else if (e == Event.LAND) spend();
+                else if (e == Event.LAND) lateFinger(t, now);
                 else if (e == Event.LIFT) liftOr(State.POINTER_DRAG, now);
                 break;
             case BUTTON_DRAG:
@@ -272,12 +272,13 @@ public final class StandardTouchpad {
     private void tap(long now) {
         decided(Trigger.LIFT, now);
         if (state == State.MULTI_UNDECIDED) {
-            int button = count == 2 ? Input.RIGHT : count == 3 ? Input.MIDDLE : 0;
+            // Fingers that join a drag are not a tap
+            int button = stats.late ? 0 : count == 2 ? Input.RIGHT : count == 3 ? Input.MIDDLE : 0;
             if (button != 0) {
                 out.feedback(Input.FEEDBACK_CLICK);
                 out.click(button);
             }
-            stats.outcome = count == 2 ? Outcome.TAP2 : count == 3 ? Outcome.TAP3 : Outcome.TAP4;
+            stats.outcome = stats.late ? Outcome.MULTI : count == 2 ? Outcome.TAP2 : count == 3 ? Outcome.TAP3 : Outcome.TAP4;
             finish(now);
             enter(State.IDLE);
         } else {
@@ -310,6 +311,21 @@ public final class StandardTouchpad {
         originX = t.centroidX();
         originY = t.centroidY();
         scheduler.post(dragTimeout, DRAG_AFTER_MS);
+    }
+
+    /**
+     * A finger lands on a one-finger drag that was already decided (the first finger got going before the second came
+     * down): the pointer stops and Touchpad decides what the fingers do, as for fingers that landed together.
+     */
+    private void lateFinger(Touches t, long now) {
+        scheduler.cancel(dragTimeout);
+        scheduler.post(dragTimeout, DRAG_AFTER_MS);
+        stats.late = true;
+        stats.lateFingerMs = now - firstTime;
+        count = Math.min(MAX_FINGERS, count + 1);
+        sumX = sumY = 0;
+        enter(State.MULTI_UNDECIDED);
+        multiPad.beginMulti(t);
     }
 
     private void spend() {
@@ -380,6 +396,8 @@ public final class StandardTouchpad {
     }
 
     private void decided(Trigger trigger, long now) {
+        // The drag's own decision stays on record for a late finger
+        if (stats.late) return;
         stats.trigger = trigger;
         stats.decisionMs = now - firstTime;
         stats.decisionDistDp = (float) Math.hypot(sumX, sumY);
