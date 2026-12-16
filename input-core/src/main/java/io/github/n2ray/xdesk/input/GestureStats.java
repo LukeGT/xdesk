@@ -7,13 +7,16 @@ import java.util.Locale;
  * first finger landing to the last one lifting. Times in ms, distances in dp from the first finger's landing point.
  */
 public final class GestureStats {
-    public static final String TAP1 = "tap1", TAP2 = "tap2", TAP3 = "tap3", TAP4 = "tap4", DRAG = "drag", TAPDRAG = "tapdrag",
-        SCROLL = "scroll", PINCH = "pinch", SWIPE3 = "swipe3", SWIPE4 = "swipe4", MULTI = "multi", SPENT = "spent", CANCEL = "cancel";
-    /** What decided tap against drag: the drag timer, leaving the slop circle, or the lift of the last finger. */
-    public static final String TIMER = "timer", SLOP = "slop", LIFT = "lift", NONE = "none";
+    public enum Outcome { TAP1, TAP2, TAP3, TAP4, DRAG, TAPDRAG, SCROLL, PINCH, SWIPE3, SWIPE4, MULTI, SPENT, CANCEL }
+
+    /** What decided tap against drag: the drag timer, leaving the slop circle, the lift of the last finger, or Touchpad recognising a gesture. NONE: nothing did. */
+    public enum Trigger { TIMER, SLOP, LIFT, GESTURE, NONE }
+
     public static final int MAX_GAPS = 3;
 
-    public String outcome = NONE, trigger = NONE;
+    /** CANCEL until the gesture gets anywhere. */
+    public Outcome outcome = Outcome.CANCEL;
+    public Trigger trigger = Trigger.NONE;
     /** Fingers the gesture counted, and the most that were down at once. */
     public int fingers, maxFingers;
     /** First landing to last lift. */
@@ -24,8 +27,9 @@ public final class GestureStats {
     /** Ms between one landing and the next, in order. */
     public final long[] landingGapsMs = new long[MAX_GAPS];
     public int gaps;
-    /** Previous gesture's end to this one's first landing, -1 for the first gesture. */
-    public long sincePreviousMs = -1;
+    /** Whether another gesture came before, and if so how long from its end to this one's first landing. */
+    public boolean afterAnother;
+    public long sincePreviousMs;
     /** The first finger landed while a tap's button was still down, within the follow-up window. */
     public boolean followUp;
     /** The settings in effect. */
@@ -42,8 +46,9 @@ public final class GestureStats {
         for (int i = 0; i < gaps; i++) g.append(i > 0 ? "," : "").append(landingGapsMs[i]);
         return String.format(Locale.ROOT,
             "outcome=%s fingers=%d max_fingers=%d contact_ms=%d max_dist_dp=%.1f decision_ms=%d decision_dist_dp=%.1f"
-                + " trigger=%s landing_gaps_ms=%s since_prev_ms=%d follow_up=%d drag_after_ms=%d follow_up_ms=%d slop_dp=%.1f",
-            outcome, fingers, maxFingers, contactMs, maxDistDp, decisionMs, decisionDistDp, trigger,
-            gaps == 0 ? "-" : g.toString(), sincePreviousMs, followUp ? 1 : 0, dragAfterMs, followUpMs, slopDp);
+                + " trigger=%s landing_gaps_ms=%s since_prev_ms=%s follow_up=%d drag_after_ms=%d follow_up_ms=%d slop_dp=%.1f",
+            outcome.name().toLowerCase(Locale.ROOT), fingers, maxFingers, contactMs, maxDistDp, decisionMs, decisionDistDp,
+            trigger.name().toLowerCase(Locale.ROOT), gaps == 0 ? "-" : g.toString(), afterAnother ? Long.toString(sincePreviousMs) : "-",
+            followUp ? 1 : 0, dragAfterMs, followUpMs, slopDp);
     }
 }

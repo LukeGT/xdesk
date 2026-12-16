@@ -329,13 +329,13 @@ public class StandardTouchpadTest {
         land(0, 100, 100, 1000);
         lift(0, 1060);
         GestureStats s = lastStats();
-        assertEquals(GestureStats.TAP1, s.outcome);
-        assertEquals(GestureStats.LIFT, s.trigger);
+        assertEquals(GestureStats.Outcome.TAP1, s.outcome);
+        assertEquals(GestureStats.Trigger.LIFT, s.trigger);
         assertEquals(1, s.fingers);
         assertEquals(1, s.maxFingers);
         assertEquals(60, s.contactMs);
         assertEquals(60, s.decisionMs);
-        assertEquals(-1, s.sincePreviousMs);
+        assertTrue(!s.afterAnother);
         assertEquals(0, s.gaps);
         assertTrue(!s.followUp);
         assertEquals(X, s.dragAfterMs);
@@ -350,8 +350,8 @@ public class StandardTouchpadTest {
         move(0, 150, 100, 30);
         lift(0, 40);
         GestureStats s = lastStats();
-        assertEquals(GestureStats.DRAG, s.outcome);
-        assertEquals(GestureStats.SLOP, s.trigger);
+        assertEquals(GestureStats.Outcome.DRAG, s.outcome);
+        assertEquals(GestureStats.Trigger.SLOP, s.trigger);
         assertEquals(20, s.decisionMs);
         assertEquals(11f, s.decisionDistDp, 0.01f);
         assertEquals(50f, s.maxDistDp, 0.01f);
@@ -364,8 +364,8 @@ public class StandardTouchpadTest {
         clock.advance(X + 5);
         lift(0, 300);
         GestureStats s = lastStats();
-        assertEquals(GestureStats.DRAG, s.outcome);
-        assertEquals(GestureStats.TIMER, s.trigger);
+        assertEquals(GestureStats.Outcome.DRAG, s.outcome);
+        assertEquals(GestureStats.Trigger.TIMER, s.trigger);
         assertEquals(X, s.decisionMs);
         assertEquals(3f, s.decisionDistDp, 0.01f);
     }
@@ -378,7 +378,7 @@ public class StandardTouchpadTest {
         lift(0, 200);
         assertEquals(2, rec.stats.size());
         GestureStats s = lastStats();
-        assertEquals(GestureStats.TAPDRAG, s.outcome);
+        assertEquals(GestureStats.Outcome.TAPDRAG, s.outcome);
         assertTrue(s.followUp);
         assertEquals(80, s.sincePreviousMs);
         assertEquals(70, s.contactMs);
@@ -390,7 +390,7 @@ public class StandardTouchpadTest {
         land(0, 100, 100, 50 + Y + 100);
         lift(0, 50 + Y + 150);
         GestureStats s = lastStats();
-        assertEquals(GestureStats.TAP1, s.outcome);
+        assertEquals(GestureStats.Outcome.TAP1, s.outcome);
         assertTrue(!s.followUp);
         assertEquals(Y + 100, s.sincePreviousMs);
     }
@@ -403,7 +403,7 @@ public class StandardTouchpadTest {
         lift(1, 65);
         lift(2, 70);
         GestureStats s = lastStats();
-        assertEquals(GestureStats.TAP3, s.outcome);
+        assertEquals(GestureStats.Outcome.TAP3, s.outcome);
         assertEquals(3, s.fingers);
         assertEquals(3, s.maxFingers);
         assertEquals(2, s.gaps);
@@ -429,13 +429,13 @@ public class StandardTouchpadTest {
         for (int k = 1; k <= 5; k++) moveAll(0, -30, 20 + 16 * k);
         for (int i = 0; i < 3; i++) lift(i, 130 + i);
         assertEquals(1, rec.stats.size());
-        assertEquals(GestureStats.SWIPE3, lastStats().outcome);
+        assertEquals(GestureStats.Outcome.SWIPE3, lastStats().outcome);
     }
 
     @Test public void cancelStats() {
         land(0, 100, 100, 0);
         pad.cancel();
-        assertEquals(GestureStats.CANCEL, lastStats().outcome);
+        assertEquals(GestureStats.Outcome.CANCEL, lastStats().outcome);
     }
 
     @Test public void formatIsKeyValue() {
@@ -443,7 +443,7 @@ public class StandardTouchpadTest {
         lift(0, 60);
         String line = lastStats().format();
         assertTrue(line, line.startsWith("outcome=tap1 fingers=1 max_fingers=1 contact_ms=60 "));
-        assertTrue(line, line.contains(" trigger=lift landing_gaps_ms=- since_prev_ms=-1 follow_up=0 drag_after_ms=120 follow_up_ms=200 slop_dp=8.0"));
+        assertTrue(line, line.contains(" trigger=lift landing_gaps_ms=- since_prev_ms=- follow_up=0 drag_after_ms=120 follow_up_ms=200 slop_dp=8.0"));
     }
 
     // Two fingers: Touchpad's scroll, pinch and momentum

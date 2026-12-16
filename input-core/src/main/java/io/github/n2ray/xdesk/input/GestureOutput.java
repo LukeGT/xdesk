@@ -28,6 +28,9 @@ public abstract class GestureOutput {
     /** Debug: the finger speed in mm/s and the gain it gives, now and then while moving. */
     public void accel(float mmPerSecond, float gain) { }
 
+    /** Touchpad has decided what its fingers do: once at each decision, never for the frames of a coast. */
+    public void decided(GestureKind kind) { }
+
     /** A gesture of the standard touchpad is over, with what it did. */
     public void stats(GestureStats stats) { }
 

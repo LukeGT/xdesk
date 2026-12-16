@@ -9,6 +9,7 @@ final class Recorder extends GestureOutput {
     final List<String> raw = new ArrayList<>();
     final List<Integer> feedback = new ArrayList<>();
     final List<GestureStats> stats = new ArrayList<>();
+    final List<GestureKind> decisions = new ArrayList<>();
     int moveX, moveY;
     float scrollX, scrollY;
 
@@ -32,6 +33,10 @@ final class Recorder extends GestureOutput {
             scrollY += dy;
         }
         raw.add("scroll " + Input.phaseName(phase) + " " + dx + " " + dy);
+    }
+
+    @Override public void decided(GestureKind kind) {
+        decisions.add(kind);
     }
 
     @Override public void stats(GestureStats s) {
