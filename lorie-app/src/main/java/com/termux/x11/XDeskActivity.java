@@ -44,6 +44,8 @@ import android.widget.LinearLayout;
 import android.widget.ProgressBar;
 import android.widget.TextView;
 import android.widget.Toast;
+import io.github.n2ray.xdesk.input.RichardsCurve;
+import io.github.n2ray.xdesk.input.Tuning;
 import com.termux.x11.app.R;
 import com.termux.x11.mac.AutoQuality;
 import com.termux.x11.mac.HostSettings;
@@ -81,7 +83,9 @@ public class XDeskActivity extends Activity {
     private static final String PREF_SCROLL_SPEED = "pad_scroll_speed", PREF_COVER = "cover_external";
     /** Input settings of INPUT.md §12 and §5: one for every device. */
     private static final String PREF_NATURAL_SCROLL = "natural_scroll", PREF_TRANSLATE_MODIFIERS = "translate_modifiers",
-        PREF_KEYS_VIA_IME = "keys_via_ime", PREF_IME_CORRECTIONS = "ime_corrections";
+        PREF_KEYS_VIA_IME = "keys_via_ime", PREF_IME_CORRECTIONS = "ime_corrections", PREF_SMOOTH_ACCEL = "smooth_accel",
+        PREF_ACCEL_GMIN = "smooth_accel_gmin", PREF_ACCEL_GMAX = "smooth_accel_gmax", PREF_ACCEL_VC = "smooth_accel_vc",
+        PREF_ACCEL_K = "smooth_accel_k", PREF_ACCEL_NU = "smooth_accel_nu";
     private static final String PREF_OUTPUT = "audio_output", PREF_WIDTH = "desktop_width", PREF_SPEED = "pad_speed",
         // Seconds without a touch before the phone dims; 0 is off. The old boolean key is read once.
         PREF_DIM = "dim_after_s", PREF_DIM_OLD = "dim_idle",
@@ -2621,6 +2625,8 @@ public class XDeskActivity extends Activity {
         wheelSpeed = prefs.getFloat(PREF_SCROLL_SPEED, 1f);
         // 自然滚动：所有设备共用一个设置（INPUT.md §12），默认开
         touchpad.setNaturalScroll(prefs.getBoolean(PREF_NATURAL_SCROLL, true));
+        touchpad.setSmoothAccel(prefs.getBoolean(PREF_SMOOTH_ACCEL, false));
+        touchpad.setCurve(accelCurve());
         frame.addView(touchpad, new FrameLayout.LayoutParams(-1, -1));
         directTouch = new DirectTouchView(this, new DirectTouchView.Sink() {
             // 经 Router：切换器开着时光标和点按给它
@@ -4429,6 +4435,17 @@ public class XDeskActivity extends Activity {
             touchpad.setNaturalScroll(on);
             updateReceiverSettings();
         });
+        // The curve's parameters sit below, only while the acceleration is on
+        final LinearLayout accelBox = new LinearLayout(this);
+        accelBox.setOrientation(LinearLayout.VERTICAL);
+        accelBox.setVisibility(prefs.getBoolean(PREF_SMOOTH_ACCEL, false) ? View.VISIBLE : View.GONE);
+        s.switchRow(input, getString(R.string.xd_smooth_accel), getString(R.string.xd_smooth_accel_note), prefs.getBoolean(PREF_SMOOTH_ACCEL, false), on -> {
+            prefs.edit().putBoolean(PREF_SMOOTH_ACCEL, on).apply();
+            touchpad.setSmoothAccel(on);
+            accelBox.setVisibility(on ? View.VISIBLE : View.GONE);
+        });
+        c.addView(accelBox);
+        fillAccelSettings(s, s.section(accelBox, getString(R.string.xd_accel_curve)));
         LinearLayout keys = s.section(c, getString(R.string.xd_linux_keyboard));
         s.switchRow(keys, getString(R.string.xd_keys_via_ime), getString(R.string.xd_keys_via_ime_note), prefs.getBoolean(PREF_KEYS_VIA_IME, true), on -> {
             prefs.edit().putBoolean(PREF_KEYS_VIA_IME, on).apply();
@@ -4463,6 +4480,69 @@ public class XDeskActivity extends Activity {
             });
         }
         settingsPage(getString(R.string.xd_section_input), c, null);
+    }
+
+    /** The smooth acceleration's curve from the preferences, the defaults where none is set. */
+    private RichardsCurve accelCurve() {
+        try {
+            return RichardsCurve.of(prefs.getFloat(PREF_ACCEL_GMIN, Tuning.G_MIN), prefs.getFloat(PREF_ACCEL_GMAX, Tuning.G_MAX),
+                prefs.getFloat(PREF_ACCEL_VC, Tuning.VC_MM_S), prefs.getFloat(PREF_ACCEL_K, Tuning.K_PER_MM_S),
+                prefs.getFloat(PREF_ACCEL_NU, Tuning.NU));
+        } catch (IllegalArgumentException e) {
+            // Only valid curves are stored, so this is a preferences file edited by hand
+            return RichardsCurve.DEFAULT;
+        }
+    }
+
+    /** One of the five parameters changed: applied and stored when the curve stays valid, else said and left. */
+    private void setAccelParam(String key, float value, RichardsCurve candidate) {
+        touchpad.setCurve(candidate);
+        if (accelGraph != null) accelGraph.setCurve(candidate);
+        prefs.edit().putFloat(key, value).apply();
+    }
+
+    /** The curve's graph in the settings, redrawn as the curve changes. */
+    private CurveGraphView accelGraph;
+
+    private void fillAccelSettings(SettingsUi s, LinearLayout card) {
+        card.removeAllViews();
+        RichardsCurve cur = accelCurve();
+        accelGraph = new CurveGraphView(this, cur);
+        card.addView(accelGraph, new LinearLayout.LayoutParams(-1, -2));
+        s.stepRow(card, getString(R.string.xd_accel_gmin), getString(R.string.xd_accel_gmin_note), cur.gMin, 0.1f, 2.0f, 0.05f, "%.2f", v -> {
+            RichardsCurve now = accelCurve();
+            tryAccel(() -> RichardsCurve.of(v, now.gMax, now.vc, now.k, now.nu), PREF_ACCEL_GMIN, v);
+        });
+        s.stepRow(card, getString(R.string.xd_accel_gmax), getString(R.string.xd_accel_gmax_note), cur.gMax, 1f, 8f, 0.1f, "%.1f", v -> {
+            RichardsCurve now = accelCurve();
+            tryAccel(() -> RichardsCurve.of(now.gMin, v, now.vc, now.k, now.nu), PREF_ACCEL_GMAX, v);
+        });
+        s.stepRow(card, getString(R.string.xd_accel_vc), getString(R.string.xd_accel_vc_note), cur.vc, 10f, 300f, 5f, "%.0f mm/s", v -> {
+            RichardsCurve now = accelCurve();
+            tryAccel(() -> RichardsCurve.of(now.gMin, now.gMax, v, now.k, now.nu), PREF_ACCEL_VC, v);
+        });
+        s.stepRow(card, getString(R.string.xd_accel_k), getString(R.string.xd_accel_k_note), cur.k, 0.005f, 0.2f, 0.005f, "%.3f", v -> {
+            RichardsCurve now = accelCurve();
+            tryAccel(() -> RichardsCurve.of(now.gMin, now.gMax, now.vc, v, now.nu), PREF_ACCEL_K, v);
+        });
+        s.stepRow(card, getString(R.string.xd_accel_nu), getString(R.string.xd_accel_nu_note), cur.nu, 0.05f, 1f, 0.05f, "%.2f", v -> {
+            RichardsCurve now = accelCurve();
+            tryAccel(() -> RichardsCurve.of(now.gMin, now.gMax, now.vc, now.k, v), PREF_ACCEL_NU, v);
+        });
+        s.accentRow(card, getString(R.string.xd_accel_reset), null, () -> {
+            prefs.edit().remove(PREF_ACCEL_GMIN).remove(PREF_ACCEL_GMAX).remove(PREF_ACCEL_VC).remove(PREF_ACCEL_K).remove(PREF_ACCEL_NU).apply();
+            touchpad.setCurve(RichardsCurve.DEFAULT);
+            // Filled again: the sliders and the graph start from the defaults
+            fillAccelSettings(s, card);
+        });
+    }
+
+    private void tryAccel(java.util.function.Supplier<RichardsCurve> curve, String key, float value) {
+        try {
+            setAccelParam(key, value, curve.get());
+        } catch (IllegalArgumentException e) {
+            Toast.makeText(this, R.string.xd_accel_invalid, Toast.LENGTH_SHORT).show();
+        }
     }
 
     private void showDisplaySettings() {
