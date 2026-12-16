@@ -415,6 +415,14 @@
     <string name="xd_accel_nu_note">1 为对称，越小上升越早</string>
     <string name="xd_accel_reset">恢复默认</string>
     <string name="xd_accel_invalid">最快增益必须高于最慢增益</string>
+    <string name="xd_timing_section">手势时间</string>
+    <string name="xd_timing_drag_after">拖动判定时间</string>
+    <string name="xd_timing_drag_after_note">按住这么久或移出圆圈即为拖动，而不是轻点</string>
+    <string name="xd_timing_follow_up">轻点后拖动的时间窗</string>
+    <string name="xd_timing_follow_up_note">轻点之后多快再按下才算接着拖动</string>
+    <string name="xd_timing_slop">轻点范围</string>
+    <string name="xd_timing_slop_note">手指移动多远仍算轻点</string>
+    <string name="xd_timing_invalid">数值超出允许范围</string>
     <string name="xd_standard_pad">标准触摸板手势</string>
     <string name="xd_standard_pad_note">轻点为点击，轻点后拖动为拖拽，双指滚动或右键，三指中键</string>
     <string name="xd_keys_via_ime">键盘先交给手机输入法</string>

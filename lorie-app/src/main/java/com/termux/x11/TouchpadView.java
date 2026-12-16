@@ -12,6 +12,7 @@ import io.github.n2ray.xdesk.input.GestureOutput;
 import io.github.n2ray.xdesk.input.GestureStats;
 import io.github.n2ray.xdesk.input.Input;
 import io.github.n2ray.xdesk.input.RichardsCurve;
+import io.github.n2ray.xdesk.input.StandardTimings;
 import io.github.n2ray.xdesk.input.StandardTouchpad;
 import io.github.n2ray.xdesk.input.Touches;
 import io.github.n2ray.xdesk.input.Touchpad;
@@ -103,6 +104,11 @@ final class TouchpadView extends View {
     /** The smooth acceleration's parameters, at once. */
     void setCurve(RichardsCurve curve) {
         tuning.curve = curve;
+    }
+
+    /** The standard gestures' timings and slop circle, at once. */
+    void setStandardTimings(StandardTimings timings) {
+        tuning.standard = timings;
     }
 
     /** 自然滚动（内容跟着手指走），所有设备共用一个设置。 */

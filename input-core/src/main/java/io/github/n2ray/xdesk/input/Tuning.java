@@ -26,6 +26,8 @@ public final class Tuning {
     /** ViewConfiguration.getDoubleTapTimeout(): how soon after a tap a press continues it as a drag. */
     public long doubleTapMs = 300;
     public float slopDp = SLOP_DP;
+    /** StandardTouchpad's timings and slop circle, which the settings change at run time. */
+    public StandardTimings standard = StandardTimings.DEFAULT;
     /** The pointer speed setting, 1 by default. */
     public float pointerSpeed = 1;
     /** Desktop pad reports logical movement; Android may accelerate the virtual mouse again. */
