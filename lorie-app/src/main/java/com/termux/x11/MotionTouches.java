@@ -38,6 +38,16 @@ final class MotionTouches {
         return t;
     }
 
+    /** Overwrites a filled MOVE with the batched sample at this history position. */
+    static Touches fillHistorical(Touches t, MotionEvent e, int pos) {
+        t.time = e.getHistoricalEventTime(pos);
+        for (int i = 0; i < t.count; i++) {
+            t.x[i] = e.getHistoricalX(i, pos);
+            t.y[i] = e.getHistoricalY(i, pos);
+        }
+        return t;
+    }
+
     /** The system's timings (they follow the accessibility settings) and the screen's density. */
     static Tuning tuning(View v) {
         Tuning t = new Tuning();
@@ -45,6 +55,8 @@ final class MotionTouches {
         android.util.DisplayMetrics metrics = v.getResources().getDisplayMetrics();
         t.physicalX = physicalUnitsPerDp(metrics.density, metrics.xdpi);
         t.physicalY = physicalUnitsPerDp(metrics.density, metrics.ydpi);
+        // The screen's real size where the system reports it; the nominal 160 dp an inch otherwise
+        if (metrics.xdpi > 0 && metrics.ydpi > 0) t.mmPerDp = 25.4f * metrics.density / ((metrics.xdpi + metrics.ydpi) / 2);
         t.longPressMs = ViewConfiguration.getLongPressTimeout();
         t.doubleTapMs = ViewConfiguration.getDoubleTapTimeout();
         return t;
