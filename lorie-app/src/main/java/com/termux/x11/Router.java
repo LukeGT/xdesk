@@ -137,7 +137,15 @@ final class Router {
 
         @Override public void move(int dx, int dy) {
             InputSink t = target();
-            if (t != null) t.move(dx, dy);
+            if (t == null) return;
+            // The phone's touchpad has applied its own gain; a mouse's motion is for the target's own acceleration
+            if (id == PHONE_PAD) t.moveUnaccelerated(dx, dy);
+            else t.move(dx, dy);
+        }
+
+        @Override public void moveUnaccelerated(int dx, int dy) {
+            InputSink t = target();
+            if (t != null) t.moveUnaccelerated(dx, dy);
         }
 
         @Override public void moveToFraction(float x, float y) {
