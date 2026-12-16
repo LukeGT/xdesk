@@ -32,6 +32,9 @@ public final class GestureStats {
     public long sincePreviousMs;
     /** The first finger landed while a tap's button was still down, within the follow-up window. */
     public boolean followUp;
+    /** A finger landed after the one-finger drag was decided, this long after the first landing: the gesture went on as a multi-finger one. */
+    public boolean late;
+    public long lateFingerMs;
     /** The settings in effect. */
     public long dragAfterMs, followUpMs;
     public float slopDp;
@@ -46,9 +49,9 @@ public final class GestureStats {
         for (int i = 0; i < gaps; i++) g.append(i > 0 ? "," : "").append(landingGapsMs[i]);
         return String.format(Locale.ROOT,
             "outcome=%s fingers=%d max_fingers=%d contact_ms=%d max_dist_dp=%.1f decision_ms=%d decision_dist_dp=%.1f"
-                + " trigger=%s landing_gaps_ms=%s since_prev_ms=%s follow_up=%d drag_after_ms=%d follow_up_ms=%d slop_dp=%.1f",
+                + " trigger=%s landing_gaps_ms=%s late_finger_ms=%s since_prev_ms=%s follow_up=%d drag_after_ms=%d follow_up_ms=%d slop_dp=%.1f",
             outcome.name().toLowerCase(Locale.ROOT), fingers, maxFingers, contactMs, maxDistDp, decisionMs, decisionDistDp,
-            trigger.name().toLowerCase(Locale.ROOT), gaps == 0 ? "-" : g.toString(), afterAnother ? Long.toString(sincePreviousMs) : "-",
+            trigger.name().toLowerCase(Locale.ROOT), gaps == 0 ? "-" : g.toString(), late ? Long.toString(lateFingerMs) : "-", afterAnother ? Long.toString(sincePreviousMs) : "-",
             followUp ? 1 : 0, dragAfterMs, followUpMs, slopDp);
     }
 }
