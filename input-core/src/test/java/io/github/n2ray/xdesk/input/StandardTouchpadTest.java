@@ -588,4 +588,21 @@ public class StandardTouchpadTest {
         assertEquals(40 * RichardsCurve.DEFAULT.gain(v), smooth, 3f);
         assertTrue(smooth < old * 0.6f);
     }
+
+    /** A drag of 60 px at 125 px/s, in steps of this many ms; how far the pointer went. */
+    private int dragAt(long stepMs) {
+        setUp();
+        rec.moveX = 0;
+        land(0, 100, 100, 0);
+        move(0, 130, 100, 10);
+        int before = rec.moveX;
+        long t0 = 10;
+        for (long k = stepMs; k <= 480; k += stepMs) move(0, 130 + 0.125f * k, 100, t0 + k);
+        return rec.moveX - before;
+    }
+
+    @Test public void theDragGoesTheSameDistanceAtAnySamplingRate() {
+        // 60 Hz and 240 Hz samples of one motion, as the unbuffered dispatch delivers them
+        assertEquals(dragAt(16), dragAt(4), dragAt(16) * 0.1f);
+    }
 }
