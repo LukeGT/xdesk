@@ -80,7 +80,7 @@ public class XDeskActivity extends Activity {
 
     private static final String PREF_SCROLL_SPEED = "pad_scroll_speed", PREF_COVER = "cover_external";
     /** Input settings of INPUT.md §12 and §5: one for every device. */
-    private static final String PREF_NATURAL_SCROLL = "natural_scroll", PREF_TRANSLATE_MODIFIERS = "translate_modifiers",
+    private static final String PREF_NATURAL_SCROLL = "natural_scroll", PREF_NATURAL_WHEEL = "natural_wheel", PREF_TRANSLATE_MODIFIERS = "translate_modifiers",
         PREF_KEYS_VIA_IME = "keys_via_ime", PREF_IME_CORRECTIONS = "ime_corrections";
     private static final String PREF_OUTPUT = "audio_output", PREF_WIDTH = "desktop_width", PREF_SPEED = "pad_speed",
         // Seconds without a touch before the phone dims; 0 is off. The old boolean key is read once.
@@ -305,6 +305,8 @@ public class XDeskActivity extends Activity {
     private float mouseSpeed = 1f;
     /** PREF_SCROLL_SPEED for the wheel of a mouse on the phone, as for the touchpad (INPUT.md §12). */
     private float wheelSpeed = 1f;
+    /** Invert a physical mouse wheel. The touchpad has its own natural scroll setting. */
+    private boolean naturalWheel;
     private final List<Latch> latches = new ArrayList<Latch>();
 
     private static final class Latch {
@@ -531,6 +533,7 @@ public class XDeskActivity extends Activity {
             }
         }
         @Override public void mouseScroll(float v, float h) {
+            if (naturalWheel) { v = -v; h = -h; }
             if (client == null || (v == 0 && h == 0) || dockPointer.scroll(-v, h)) return;
             // A wheel turned up is a positive AXIS_VSCROLL. High resolution wheels give fractions: fine scrolling
             // keeps them, the Router makes whole steps for a target that takes only those
@@ -2619,6 +2622,7 @@ public class XDeskActivity extends Activity {
         touchpad.setSpeed(prefs.getFloat(PREF_SPEED, 1f));
         touchpad.setScrollSpeed(prefs.getFloat(PREF_SCROLL_SPEED, 1f));
         wheelSpeed = prefs.getFloat(PREF_SCROLL_SPEED, 1f);
+        naturalWheel = prefs.getBoolean(PREF_NATURAL_WHEEL, false);
         // 自然滚动：所有设备共用一个设置（INPUT.md §12），默认开
         touchpad.setNaturalScroll(prefs.getBoolean(PREF_NATURAL_SCROLL, true));
         frame.addView(touchpad, new FrameLayout.LayoutParams(-1, -1));
@@ -4428,6 +4432,10 @@ public class XDeskActivity extends Activity {
             prefs.edit().putBoolean(PREF_NATURAL_SCROLL, on).apply();
             touchpad.setNaturalScroll(on);
             updateReceiverSettings();
+        });
+        s.switchRow(input, getString(R.string.xd_natural_wheel), getString(R.string.xd_natural_wheel_note), naturalWheel, on -> {
+            prefs.edit().putBoolean(PREF_NATURAL_WHEEL, on).apply();
+            naturalWheel = on;
         });
         LinearLayout keys = s.section(c, getString(R.string.xd_linux_keyboard));
         s.switchRow(keys, getString(R.string.xd_keys_via_ime), getString(R.string.xd_keys_via_ime_note), prefs.getBoolean(PREF_KEYS_VIA_IME, true), on -> {
