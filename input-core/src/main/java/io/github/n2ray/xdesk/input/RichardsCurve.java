@@ -38,6 +38,19 @@ public final class RichardsCurve {
         return (float) (gMin + (gMax - gMin) / Math.pow(1 + nu * e, 1 / nu));
     }
 
+    /** The gain at `points` speeds evenly from 0 to maxMmPerSecond, both ends included. */
+    public float[] sample(float maxMmPerSecond, int points) {
+        if (points < 2) throw new IllegalArgumentException("points " + points + " is below 2");
+        float[] gains = new float[points];
+        for (int i = 0; i < points; i++) gains[i] = gain(maxMmPerSecond * i / (points - 1));
+        return gains;
+    }
+
+    /** The top of a graph of this curve's gain: a tenth above its ceiling, and at least above the 1:1 line. */
+    public static float graphTop(RichardsCurve curve) {
+        return Math.max(1.1f * curve.gMax, 1.1f);
+    }
+
     @Override public String toString() {
         return String.format(Locale.ROOT, "gmin=%.2f gmax=%.2f vc=%.0f k=%.3f nu=%.2f", gMin, gMax, vc, k, nu);
     }

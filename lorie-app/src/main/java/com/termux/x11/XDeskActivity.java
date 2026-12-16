@@ -4497,12 +4497,18 @@ public class XDeskActivity extends Activity {
     /** One of the five parameters changed: applied and stored when the curve stays valid, else said and left. */
     private void setAccelParam(String key, float value, RichardsCurve candidate) {
         touchpad.setCurve(candidate);
+        if (accelGraph != null) accelGraph.setCurve(candidate);
         prefs.edit().putFloat(key, value).apply();
     }
+
+    /** The curve's graph in the settings, redrawn as the curve changes. */
+    private CurveGraphView accelGraph;
 
     private void fillAccelSettings(SettingsUi s, LinearLayout card) {
         card.removeAllViews();
         RichardsCurve cur = accelCurve();
+        accelGraph = new CurveGraphView(this, cur);
+        card.addView(accelGraph, new LinearLayout.LayoutParams(-1, -2));
         s.stepRow(card, getString(R.string.xd_accel_gmin), getString(R.string.xd_accel_gmin_note), cur.gMin, 0.1f, 2.0f, 0.05f, "%.2f", v -> {
             RichardsCurve now = accelCurve();
             tryAccel(() -> RichardsCurve.of(v, now.gMax, now.vc, now.k, now.nu), PREF_ACCEL_GMIN, v);
@@ -4526,6 +4532,7 @@ public class XDeskActivity extends Activity {
         s.accentRow(card, getString(R.string.xd_accel_reset), null, () -> {
             prefs.edit().remove(PREF_ACCEL_GMIN).remove(PREF_ACCEL_GMAX).remove(PREF_ACCEL_VC).remove(PREF_ACCEL_K).remove(PREF_ACCEL_NU).apply();
             touchpad.setCurve(RichardsCurve.DEFAULT);
+            // Filled again: the sliders and the graph start from the defaults
             fillAccelSettings(s, card);
         });
     }

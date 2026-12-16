@@ -68,4 +68,26 @@ public class RichardsCurveTest {
         assertEquals(t.curve.gain(0), s.gain(t, 1, new Recorder()), 1e-5);
         assertTrue(t.curve.gain(0) >= 1);
     }
+
+    @Test public void samplesMatchTheGain() {
+        RichardsCurve c = RichardsCurve.of(0.5f, 4, 80, 0.05f, 0.7f);
+        float[] g = c.sample(300, 31);
+        assertEquals(31, g.length);
+        for (int i = 0; i < g.length; i++) assertEquals(c.gain(10f * i), g[i], 1e-6);
+    }
+
+    @Test public void samplesIncludeBothEnds() {
+        float[] g = RichardsCurve.DEFAULT.sample(300, 120);
+        assertEquals(RichardsCurve.DEFAULT.gain(0), g[0], 0);
+        assertEquals(RichardsCurve.DEFAULT.gain(300), g[119], 1e-6);
+    }
+
+    @Test(expected = IllegalArgumentException.class) public void oneSampleIsNotACurve() {
+        RichardsCurve.DEFAULT.sample(300, 1);
+    }
+
+    @Test public void theGraphTopClearsTheCeilingAndTheOneToOneLine() {
+        assertEquals(3.52f, RichardsCurve.graphTop(RichardsCurve.DEFAULT), 1e-5);
+        assertTrue(RichardsCurve.graphTop(RichardsCurve.of(0.1f, 1, 60, 0.03f, 0.4f)) > 1);
+    }
 }
