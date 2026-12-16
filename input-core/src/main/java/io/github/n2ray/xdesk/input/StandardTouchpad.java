@@ -72,6 +72,8 @@ public final class StandardTouchpad {
     /** Fingers down now, and the most the gesture has had (at most MAX_FINGERS). */
     private int fingers, count;
     private float lastX, lastY, sumX, sumY, originX, originY;
+    /** Event time of the last step, and the time it took: the finger's pace, whatever the sampling rate. */
+    private long lastT, stepMs;
     private long firstTime, lastLandAt, lastEnd;
     private boolean ended;
     private GestureStats stats = new GestureStats();
@@ -256,6 +258,8 @@ public final class StandardTouchpad {
         // The travel held back goes out as one move, with the button down already in a follow-up
         flush[0] = sumX;
         flush[1] = sumY;
+        // One move for the whole held-back travel: no interval to speak of
+        stepMs = 0;
         moveCursor(flush);
         boolean followUp = state == State.FOLLOW_UP_UNDECIDED;
         stats.outcome = followUp ? Outcome.TAPDRAG : Outcome.DRAG;
@@ -333,6 +337,7 @@ public final class StandardTouchpad {
     private void rebase(Touches t) {
         if (t.count == 0) return;
         speed.reset(t.time);
+        lastT = t.time;
         lastX = t.stayingX();
         lastY = t.stayingY();
     }
@@ -346,6 +351,8 @@ public final class StandardTouchpad {
         move[1] = (y - lastY) / d;
         lastX = x;
         lastY = y;
+        stepMs = t.time - lastT;
+        lastT = t.time;
         speed.add(t.time, move[0], move[1], tuning.mmPerDp);
         if (sum) {
             sumX += move[0];
@@ -355,7 +362,7 @@ public final class StandardTouchpad {
     }
 
     private void moveCursor(float[] dp) {
-        float gain = speed.gain(tuning, (float) Math.hypot(dp[0], dp[1]), out), d = tuning.density;
+        float gain = speed.gain(tuning, tuning.paceDp((float) Math.hypot(dp[0], dp[1]), stepMs), out), d = tuning.density;
         if (rest.add(dp[0] * d * gain, dp[1] * d * gain)) out.move(rest.dx, rest.dy);
     }
 
