@@ -45,6 +45,7 @@ import android.widget.ProgressBar;
 import android.widget.TextView;
 import android.widget.Toast;
 import io.github.n2ray.xdesk.input.RichardsCurve;
+import io.github.n2ray.xdesk.input.StandardTimings;
 import io.github.n2ray.xdesk.input.Tuning;
 import com.termux.x11.app.R;
 import com.termux.x11.mac.AutoQuality;
@@ -85,7 +86,8 @@ public class XDeskActivity extends Activity {
     private static final String PREF_NATURAL_SCROLL = "natural_scroll", PREF_TRANSLATE_MODIFIERS = "translate_modifiers",
         PREF_KEYS_VIA_IME = "keys_via_ime", PREF_IME_CORRECTIONS = "ime_corrections", PREF_SMOOTH_ACCEL = "smooth_accel",
         PREF_ACCEL_GMIN = "smooth_accel_gmin", PREF_ACCEL_GMAX = "smooth_accel_gmax", PREF_ACCEL_VC = "smooth_accel_vc",
-        PREF_ACCEL_K = "smooth_accel_k", PREF_ACCEL_NU = "smooth_accel_nu";
+        PREF_ACCEL_K = "smooth_accel_k", PREF_ACCEL_NU = "smooth_accel_nu", PREF_STANDARD_PAD = "standard_touchpad",
+        PREF_DRAG_AFTER = "standard_drag_after_ms", PREF_FOLLOW_UP = "standard_follow_up_ms", PREF_PAD_SLOP = "standard_slop_dp";
     private static final String PREF_OUTPUT = "audio_output", PREF_WIDTH = "desktop_width", PREF_SPEED = "pad_speed",
         // Seconds without a touch before the phone dims; 0 is off. The old boolean key is read once.
         PREF_DIM = "dim_after_s", PREF_DIM_OLD = "dim_idle",
@@ -2627,6 +2629,8 @@ public class XDeskActivity extends Activity {
         touchpad.setNaturalScroll(prefs.getBoolean(PREF_NATURAL_SCROLL, true));
         touchpad.setSmoothAccel(prefs.getBoolean(PREF_SMOOTH_ACCEL, false));
         touchpad.setCurve(accelCurve());
+        touchpad.setStandardTimings(standardTimings());
+        touchpad.setStandard(prefs.getBoolean(PREF_STANDARD_PAD, false));
         frame.addView(touchpad, new FrameLayout.LayoutParams(-1, -1));
         directTouch = new DirectTouchView(this, new DirectTouchView.Sink() {
             // 经 Router：切换器开着时光标和点按给它
@@ -4446,6 +4450,17 @@ public class XDeskActivity extends Activity {
         });
         c.addView(accelBox);
         fillAccelSettings(s, s.section(accelBox, getString(R.string.xd_accel_curve)));
+        // The timings sit below, only while the standard gestures are on
+        final LinearLayout timingBox = new LinearLayout(this);
+        timingBox.setOrientation(LinearLayout.VERTICAL);
+        timingBox.setVisibility(prefs.getBoolean(PREF_STANDARD_PAD, false) ? View.VISIBLE : View.GONE);
+        s.switchRow(input, getString(R.string.xd_standard_pad), getString(R.string.xd_standard_pad_note), prefs.getBoolean(PREF_STANDARD_PAD, false), on -> {
+            prefs.edit().putBoolean(PREF_STANDARD_PAD, on).apply();
+            touchpad.setStandard(on);
+            timingBox.setVisibility(on ? View.VISIBLE : View.GONE);
+        });
+        c.addView(timingBox);
+        fillTimingSettings(s, s.section(timingBox, getString(R.string.xd_timing_section)));
         LinearLayout keys = s.section(c, getString(R.string.xd_linux_keyboard));
         s.switchRow(keys, getString(R.string.xd_keys_via_ime), getString(R.string.xd_keys_via_ime_note), prefs.getBoolean(PREF_KEYS_VIA_IME, true), on -> {
             prefs.edit().putBoolean(PREF_KEYS_VIA_IME, on).apply();
@@ -4535,6 +4550,51 @@ public class XDeskActivity extends Activity {
             // Filled again: the sliders and the graph start from the defaults
             fillAccelSettings(s, card);
         });
+    }
+
+    /** The standard gestures' timings from the preferences, the defaults where none is set. */
+    private StandardTimings standardTimings() {
+        try {
+            return StandardTimings.of(prefs.getLong(PREF_DRAG_AFTER, StandardTimings.DRAG_AFTER_MS),
+                prefs.getLong(PREF_FOLLOW_UP, StandardTimings.FOLLOW_UP_MS), prefs.getFloat(PREF_PAD_SLOP, StandardTimings.DEFAULT.slopDp));
+        } catch (IllegalArgumentException e) {
+            // Only valid timings are stored, so this is a preferences file edited by hand
+            return StandardTimings.DEFAULT;
+        }
+    }
+
+    private void fillTimingSettings(SettingsUi s, LinearLayout card) {
+        card.removeAllViews();
+        StandardTimings cur = standardTimings();
+        s.stepRow(card, getString(R.string.xd_timing_drag_after), getString(R.string.xd_timing_drag_after_note), cur.dragAfterMs, 40, 300, 5, "%.0f ms", v -> {
+            StandardTimings now = standardTimings();
+            tryTiming(() -> StandardTimings.of(Math.round(v), now.followUpMs, now.slopDp), PREF_DRAG_AFTER, Math.round(v));
+        });
+        s.stepRow(card, getString(R.string.xd_timing_follow_up), getString(R.string.xd_timing_follow_up_note), cur.followUpMs, 50, 400, 10, "%.0f ms", v -> {
+            StandardTimings now = standardTimings();
+            tryTiming(() -> StandardTimings.of(now.dragAfterMs, Math.round(v), now.slopDp), PREF_FOLLOW_UP, Math.round(v));
+        });
+        s.stepRow(card, getString(R.string.xd_timing_slop), getString(R.string.xd_timing_slop_note), cur.slopDp, 2, 20, 0.5f, "%.1f dp", v -> {
+            StandardTimings now = standardTimings();
+            tryTiming(() -> StandardTimings.of(now.dragAfterMs, now.followUpMs, v), PREF_PAD_SLOP, v);
+        });
+        s.accentRow(card, getString(R.string.xd_accel_reset), null, () -> {
+            prefs.edit().remove(PREF_DRAG_AFTER).remove(PREF_FOLLOW_UP).remove(PREF_PAD_SLOP).apply();
+            touchpad.setStandardTimings(StandardTimings.DEFAULT);
+            fillTimingSettings(s, card);
+        });
+    }
+
+    /** One of the three changed: applied and stored when it stays valid, else said and left. */
+    private void tryTiming(java.util.function.Supplier<StandardTimings> timings, String key, Number value) {
+        try {
+            touchpad.setStandardTimings(timings.get());
+        } catch (IllegalArgumentException e) {
+            Toast.makeText(this, R.string.xd_timing_invalid, Toast.LENGTH_SHORT).show();
+            return;
+        }
+        if (value instanceof Long || value instanceof Integer) prefs.edit().putLong(key, value.longValue()).apply();
+        else prefs.edit().putFloat(key, value.floatValue()).apply();
     }
 
     private void tryAccel(java.util.function.Supplier<RichardsCurve> curve, String key, float value) {
