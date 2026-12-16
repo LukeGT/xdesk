@@ -9,6 +9,7 @@ import android.view.MotionEvent;
 import android.view.View;
 import com.termux.x11.app.R;
 import io.github.n2ray.xdesk.input.GestureOutput;
+import io.github.n2ray.xdesk.input.GestureStats;
 import io.github.n2ray.xdesk.input.Input;
 import io.github.n2ray.xdesk.input.RichardsCurve;
 import io.github.n2ray.xdesk.input.StandardTouchpad;
@@ -23,6 +24,7 @@ final class TouchpadView extends View {
     static final float ACCEL_PER_DP = Tuning.ACCEL_PER_DP;
     static final float MAX_GAIN = Tuning.MAX_GAIN;
 
+    private static final String STATS_TAG = "XDeskPadStats";
     private final Paint hint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final String[] hints;
     private final float density;
@@ -56,6 +58,7 @@ final class TouchpadView extends View {
             @Override public void action(int a, int arg) { output.action(a, arg); }
             @Override public void feedback(int kind) { haptic(TouchpadView.this, kind); }
             @Override public void accel(float v, float g) { Log.i("XDeskAccel", String.format(java.util.Locale.ROOT, "v_mm_s=%.0f gain=%.2f %s", v, g, tuning.curve)); }
+            @Override public void stats(GestureStats s) { Log.i(STATS_TAG, s.format()); }
         };
         pad = new Touchpad(tuning, MotionTouches.scheduler(this), sink);
         standardPad = new StandardTouchpad(tuning, MotionTouches.scheduler(this), sink);

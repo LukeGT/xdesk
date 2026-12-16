@@ -6,47 +6,77 @@ package io.github.n2ray.xdesk.input;
  *
  * <ul>
  * <li>One finger moves the cursor, a tap clicks left. A tap then a drag is a click-and-drag.</li>
- * <li>Two fingers: a tap is a right click, a drag scrolls along its dominant axis. Three: a tap is a middle click, a
- * drag does nothing.</li>
+ * <li>Two fingers: a tap is a right click. Three: a tap is a middle click. Four: a tap does nothing, as in Touchpad.</li>
  * <li>A touch is a tap until it has lasted DRAG_AFTER_MS or left the slop circle round where it landed; the cursor stays
- * put until then, and the travel so far goes out as one move. A finger landing meanwhile restarts
- * that, and raises the finger count of the gesture for good; lifting never lowers it. All fingers up end it.</li>
+ * put until then, and the travel so far goes out as one move. A finger landing meanwhile restarts the wait, and raises
+ * the finger count of the gesture for good; lifting never lowers it. All fingers up end it.</li>
+ * <li>With two or more fingers everything but the taps is Touchpad's own: scroll with momentum, pinch, and the three-
+ * and four-finger swipes. It gets the touches from the second finger on and its clicks and pointer motion are dropped.</li>
  * </ul>
  */
 public final class StandardTouchpad {
-    /** The two timings of the gestures: a touch longer than DRAG_AFTER_MS is a drag, a touch landing within FOLLOW_UP_MS of a tap may continue it. */
+    /** The two timings of the gestures: a touch longer than DRAG_AFTER_MS is a drag, a tap's button stays down FOLLOW_UP_MS for a follow-up. */
     public static final long DRAG_AFTER_MS = 120, FOLLOW_UP_MS = 200;
-    private static final int MAX_FINGERS = 3;
+    private static final int MAX_FINGERS = 4;
 
     private enum State {
         IDLE,
-        /** Fingers down, tap or drag not known yet. */
+        /** One finger down, tap or drag not known yet. */
         UNDECIDED,
-        /** A single tap just ended; a finger landing within FOLLOW_UP_MS is its follow-up. */
+        /** A single tap ended and its button is still down; a finger landing within FOLLOW_UP_MS is its follow-up. */
         FOLLOW_UP_WAIT,
-        /** The follow-up finger is down, undecided: a drag holds the left button, a tap is a second click. */
+        /** The follow-up finger is down, undecided: a drag carries on with the button down, a tap releases it and taps again. */
         FOLLOW_UP_UNDECIDED,
         POINTER_DRAG,
         BUTTON_DRAG,
-        /** Two fingers dragging, the axis not chosen yet. */
-        SCROLL_UNLOCKED,
-        SCROLL_HORIZONTAL,
-        SCROLL_VERTICAL,
-        /** Nothing more comes of this gesture: a three-finger drag, or a drag a finger was added to. */
+        /** Two or more fingers down, tap or drag not known yet. Touchpad is watching too. */
+        MULTI_UNDECIDED,
+        /** Two or more fingers dragging: Touchpad's gesture. */
+        MULTI,
+        /** Nothing more comes of this gesture: a finger was added to a one-finger drag. */
         SPENT
     }
 
     private enum Event { LAND, LIFT, MOVE, DRAG_TIMEOUT, FOLLOW_UP_TIMEOUT, CANCEL }
 
+    /** What Touchpad produces for the fingers, less what this class does itself: pointer, buttons and clicks. */
+    private final class MultiOutput extends GestureOutput {
+        /** What the fingers did, as the stats name it; NONE while they only tapped. */
+        String kind = GestureStats.NONE;
+
+        @Override public void scroll(int phase, float dx, float dy) {
+            if (GestureStats.NONE.equals(kind)) kind = GestureStats.SCROLL;
+            out.scroll(phase, dx, dy);
+        }
+
+        @Override public void action(int action, int arg) {
+            kind = action == Input.ZOOM ? GestureStats.PINCH
+                : action == Input.SWITCHER || action == Input.SWITCH_SCREEN ? GestureStats.SWIPE4 : GestureStats.SWIPE3;
+            out.action(action, arg);
+        }
+
+        @Override public void feedback(int kind) {
+            if (kind != Input.FEEDBACK_CLICK) out.feedback(kind);
+        }
+    }
+
     private final Tuning tuning;
     private final Scheduler scheduler;
     private final GestureOutput out;
+    private final MultiOutput multiOut = new MultiOutput();
+    private final Touchpad multiPad;
     private final PointerRest rest = new PointerRest();
+    private final Touches replay = new Touches();
 
     private State state = State.IDLE;
     /** Fingers down now, and the most the gesture has had (at most MAX_FINGERS). */
     private int fingers, count;
     private float lastX, lastY, sumX, sumY;
+    /** The first finger as it landed, for Touchpad to see the gesture from its start. */
+    private int firstId;
+    private float firstX, firstY;
+    private long firstTime, lastLandAt, lastEnd = -1;
+    private GestureStats stats = new GestureStats();
 
     private final Runnable dragTimeout = new Runnable() {
         @Override public void run() { step(Event.DRAG_TIMEOUT, null); }
@@ -59,6 +89,7 @@ public final class StandardTouchpad {
         this.tuning = tuning;
         this.scheduler = scheduler;
         this.out = out;
+        multiPad = new Touchpad(tuning, scheduler, multiOut);
     }
 
     /** One touch event. Returns true while a stroke is on the pad. */
@@ -92,23 +123,27 @@ public final class StandardTouchpad {
     }
 
     /**
-     * The one transition function. Fingers have been counted already; the touch is null for timers and cancel. The
-     * follow-up strategy: the left button goes down when the follow-up touch becomes a drag. The alternative, down
-     * on landing and up again if it was a tap, changes only the FOLLOW_UP_WAIT LAND case and the FOLLOW_UP_UNDECIDED
-     * LIFT case.
+     * The one transition function. Fingers have been counted already; the touch is null for timers and cancel. A tap
+     * presses the left button and holds it for FOLLOW_UP_MS: a follow-up drag carries on with it, a second tap lets go
+     * and presses again, and with nothing it is let go when the time is up.
      */
     private void step(Event e, Touches t) {
         if (e == Event.CANCEL) {
             scheduler.cancel(dragTimeout);
             scheduler.cancel(followUpTimeout);
-            if (state == State.BUTTON_DRAG) out.button(Input.LEFT, false);
-            else if (isScroll(state)) out.scroll(Input.END, 0, 0);
+            if (holdsButton(state)) out.button(Input.LEFT, false);
+            if (state != State.IDLE && state != State.FOLLOW_UP_WAIT) finish(GestureStats.CANCEL, scheduler.now());
+            multiPad.cancel();
             enter(State.IDLE);
             fingers = count = 0;
             return;
         }
         // The centroid moves when a finger lands or lifts: later travel counts from here
         if (e == Event.LAND || (e == Event.LIFT && fingers > 0)) rebase(t);
+        long now = t != null ? t.time : scheduler.now();
+        if (e == Event.LAND && state != State.IDLE && state != State.FOLLOW_UP_WAIT) landed(now);
+        if (e == Event.MOVE) track(t);
+        if (t != null && (state == State.MULTI_UNDECIDED || state == State.MULTI)) multiPad.onTouch(t);
         switch (state) {
             case IDLE:
                 if (e == Event.LAND) {
@@ -122,17 +157,19 @@ public final class StandardTouchpad {
                     begin(t);
                     enter(State.FOLLOW_UP_UNDECIDED);
                 } else if (e == Event.FOLLOW_UP_TIMEOUT) {
+                    out.button(Input.LEFT, false);
                     enter(State.IDLE);
                 }
                 break;
             case UNDECIDED:
             case FOLLOW_UP_UNDECIDED:
-                undecided(e, t);
+            case MULTI_UNDECIDED:
+                undecided(e, t, now);
                 break;
             case POINTER_DRAG:
                 if (e == Event.MOVE) moveCursor(delta(t, false));
                 else if (e == Event.LAND) enter(State.SPENT);
-                else if (e == Event.LIFT) liftOr(State.POINTER_DRAG);
+                else if (e == Event.LIFT) liftOr(State.POINTER_DRAG, now);
                 break;
             case BUTTON_DRAG:
                 if (e == Event.MOVE) moveCursor(delta(t, false));
@@ -141,112 +178,165 @@ public final class StandardTouchpad {
                     enter(State.SPENT);
                 } else if (e == Event.LIFT) {
                     if (fingers == 0) out.button(Input.LEFT, false);
-                    liftOr(State.BUTTON_DRAG);
+                    liftOr(State.BUTTON_DRAG, now);
                 }
                 break;
-            case SCROLL_UNLOCKED:
-            case SCROLL_HORIZONTAL:
-            case SCROLL_VERTICAL:
-                if (e == Event.MOVE) scroll(delta(t, true));
-                else if (e == Event.LIFT) {
-                    if (fingers == 0) out.scroll(Input.END, 0, 0);
-                    liftOr(state);
-                }
+            case MULTI:
+                if (e == Event.LIFT) liftOr(State.MULTI, now);
                 break;
             case SPENT:
-                if (e == Event.LAND) enter(State.SPENT);
-                else if (e == Event.MOVE) delta(t, false);
-                else if (e == Event.LIFT) liftOr(State.SPENT);
+                if (e == Event.MOVE) delta(t, false);
+                else if (e == Event.LIFT) liftOr(State.SPENT, now);
                 break;
             default:
                 break;
         }
     }
 
-    private void undecided(Event e, Touches t) {
+    private void undecided(Event e, Touches t, long now) {
         switch (e) {
             case LAND:
-                // A finger more: the wait starts over, and this is no follow-up any longer
+                // A finger more: the wait starts over. A follow-up gives its button up, Touchpad takes the fingers over
                 scheduler.cancel(dragTimeout);
                 scheduler.post(dragTimeout, DRAG_AFTER_MS);
+                if (state == State.FOLLOW_UP_UNDECIDED) out.button(Input.LEFT, false);
+                if (state != State.MULTI_UNDECIDED) startMulti(t);
                 count = Math.min(MAX_FINGERS, count + 1);
                 sumX = sumY = 0;
-                enter(State.UNDECIDED);
+                enter(State.MULTI_UNDECIDED);
                 break;
             case MOVE:
                 delta(t, true);
                 // The cursor waits so that a tap lands where it was; leaving the slop circle round the landing point is a drag
-                if (Math.hypot(sumX, sumY) >= tuning.slopDp) decideDrag();
+                if (Math.hypot(sumX, sumY) >= tuning.slopDp) decideDrag(GestureStats.SLOP, now);
                 break;
             case DRAG_TIMEOUT:
-                decideDrag();
+                decideDrag(GestureStats.TIMER, now);
                 break;
             case LIFT:
                 if (fingers > 0) break;
                 scheduler.cancel(dragTimeout);
-                tap();
+                tap(now);
                 break;
             default:
                 break;
         }
     }
 
-    /** Undecided becomes a drag of whatever the finger count says. */
-    private void decideDrag() {
-        scheduler.cancel(dragTimeout);
-        if (count == 1) {
-            boolean followUp = state == State.FOLLOW_UP_UNDECIDED;
-            if (followUp) {
-                out.button(Input.LEFT, true);
-                out.feedback(Input.FEEDBACK_LONG_PRESS);
-            }
-            // The travel held back goes out as one move
-            move[0] = sumX;
-            move[1] = sumY;
-            moveCursor(move);
-            enter(followUp ? State.BUTTON_DRAG : State.POINTER_DRAG);
-        } else if (count == 2) {
-            out.scroll(Input.BEGIN, 0, 0);
-            enter(State.SCROLL_UNLOCKED);
-            scroll(new float[]{sumX, sumY});
-        } else {
-            enter(State.SPENT);
-        }
+    /** Touchpad sees the gesture from the first finger's landing, with the second now. */
+    private void startMulti(Touches t) {
+        multiOut.kind = GestureStats.NONE;
+        multiPad.onTouch(replay.set(Touches.DOWN, 0, firstTime).pointer(firstId, firstX, firstY));
+        multiPad.onTouch(t);
     }
 
-    /** Every finger is up before the drag decision: a click by finger count. */
-    private void tap() {
-        int button = count == 1 ? Input.LEFT : count == 2 ? Input.RIGHT : Input.MIDDLE;
-        out.feedback(Input.FEEDBACK_CLICK);
-        out.click(button);
-        if (count == 1) {
+    /** Undecided becomes a drag. */
+    private void decideDrag(String trigger, long now) {
+        scheduler.cancel(dragTimeout);
+        decided(trigger, now);
+        if (state == State.MULTI_UNDECIDED) {
+            enter(State.MULTI);
+            return;
+        }
+        // The travel held back goes out as one move, with the button down already in a follow-up
+        flush[0] = sumX;
+        flush[1] = sumY;
+        moveCursor(flush);
+        enter(state == State.FOLLOW_UP_UNDECIDED ? State.BUTTON_DRAG : State.POINTER_DRAG);
+    }
+
+    private final float[] flush = new float[2];
+
+    /** Every finger is up before the drag decision. */
+    private void tap(long now) {
+        decided(GestureStats.LIFT, now);
+        if (state == State.MULTI_UNDECIDED) {
+            int button = count == 2 ? Input.RIGHT : count == 3 ? Input.MIDDLE : 0;
+            // Touchpad having scrolled or swiped before the timer is no tap
+            boolean acted = !GestureStats.NONE.equals(multiOut.kind);
+            if (button != 0 && !acted) {
+                out.feedback(Input.FEEDBACK_CLICK);
+                out.click(button);
+            }
+            finish(acted ? multiOut.kind : count == 2 ? GestureStats.TAP2 : count == 3 ? GestureStats.TAP3 : GestureStats.TAP4, now);
+            enter(State.IDLE);
+        } else {
+            finish(GestureStats.TAP1, now);
+            // The previous tap's button comes up before this one's goes down
+            if (state == State.FOLLOW_UP_UNDECIDED) out.button(Input.LEFT, false);
+            out.feedback(Input.FEEDBACK_CLICK);
+            out.button(Input.LEFT, true);
             scheduler.post(followUpTimeout, FOLLOW_UP_MS);
             enter(State.FOLLOW_UP_WAIT);
-        } else {
-            enter(State.IDLE);
         }
         fingers = count = 0;
     }
 
     private void begin(Touches t) {
+        if (multiPad.coasting()) multiPad.cancel();
         count = 1;
         sumX = sumY = 0;
         rest.clear();
+        firstId = t.id[0];
+        firstX = t.x[0];
+        firstY = t.y[0];
+        firstTime = lastLandAt = t.time;
+        stats = new GestureStats();
+        stats.maxFingers = 1;
+        stats.followUp = state == State.FOLLOW_UP_WAIT;
+        stats.sincePreviousMs = lastEnd < 0 ? -1 : t.time - lastEnd;
+        stats.dragAfterMs = DRAG_AFTER_MS;
+        stats.followUpMs = FOLLOW_UP_MS;
+        stats.slopDp = tuning.slopDp;
+        originX = t.centroidX();
+        originY = t.centroidY();
         scheduler.post(dragTimeout, DRAG_AFTER_MS);
     }
 
     /** A finger lifts from a decided drag: the gesture ends with the last one. */
-    private void liftOr(State stay) {
+    private void liftOr(State stay, long now) {
+        if (fingers == 0) {
+            finish(state == State.POINTER_DRAG ? GestureStats.DRAG : state == State.BUTTON_DRAG ? GestureStats.TAPDRAG
+                : state == State.MULTI ? (GestureStats.NONE.equals(multiOut.kind) ? GestureStats.MULTI : multiOut.kind) : GestureStats.SPENT, now);
+            count = 0;
+        }
         enter(fingers == 0 ? State.IDLE : stay);
-        if (fingers == 0) count = 0;
+    }
+
+    private float originX, originY;
+
+    private void landed(long now) {
+        stats.addGap(now - lastLandAt);
+        lastLandAt = now;
+        stats.maxFingers = Math.max(stats.maxFingers, fingers);
+    }
+
+    private void track(Touches t) {
+        float d = tuning.density;
+        stats.maxDistDp = Math.max(stats.maxDistDp, (float) Math.hypot((t.centroidX() - originX) / d, (t.centroidY() - originY) / d));
+    }
+
+    /** What and when decided tap against drag, as the stats take it. */
+    private void decided(String trigger, long now) {
+        stats.trigger = trigger;
+        stats.decisionMs = now - firstTime;
+        stats.decisionDistDp = (float) Math.hypot(sumX, sumY);
+    }
+
+    private void finish(String outcome, long end) {
+        stats.outcome = outcome;
+        stats.fingers = count;
+        stats.contactMs = end - firstTime;
+        lastEnd = end;
+        out.stats(stats);
     }
 
     private void enter(State s) {
         state = s;
     }
 
-    private static boolean isScroll(State s) {
-        return s == State.SCROLL_UNLOCKED || s == State.SCROLL_HORIZONTAL || s == State.SCROLL_VERTICAL;
+    private static boolean holdsButton(State s) {
+        return s == State.FOLLOW_UP_WAIT || s == State.FOLLOW_UP_UNDECIDED || s == State.BUTTON_DRAG;
     }
 
     private void rebase(Touches t) {
@@ -274,22 +364,5 @@ public final class StandardTouchpad {
     private void moveCursor(float[] dp) {
         float gain = tuning.gain((float) Math.hypot(dp[0], dp[1])), d = tuning.density;
         if (rest.add(dp[0] * d * gain, dp[1] * d * gain)) out.move(rest.dx, rest.dy);
-    }
-
-    /** Scrolls along the axis the first slop's worth of travel leaned to; until then the travel waits. */
-    private void scroll(float[] dp) {
-        float dx = dp[0], dy = dp[1];
-        if (state == State.SCROLL_UNLOCKED) {
-            if (Math.abs(sumX) + Math.abs(sumY) < tuning.slopDp) return;
-            boolean horizontal = Math.abs(sumX) > Math.abs(sumY);
-            enter(horizontal ? State.SCROLL_HORIZONTAL : State.SCROLL_VERTICAL);
-            // What waited goes out, along the axis chosen
-            dx = sumX;
-            dy = sumY;
-        }
-        if (state == State.SCROLL_HORIZONTAL) dy = 0;
-        else dx = 0;
-        float sign = tuning.naturalScroll ? -1 : 1;
-        out.scroll(Input.CHANGE, sign * dx / tuning.scrollStepDp, sign * dy / tuning.scrollStepDp);
     }
 }
