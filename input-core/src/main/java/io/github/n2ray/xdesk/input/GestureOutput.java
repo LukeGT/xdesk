@@ -28,6 +28,9 @@ public abstract class GestureOutput {
     /** Debug: the finger speed in mm/s and the gain it gives, now and then while moving. */
     public void accel(float mmPerSecond, float gain) { }
 
+    /** A gesture of the standard touchpad is over, with what it did. */
+    public void stats(GestureStats stats) { }
+
     /** Input.BACK and the other semantic actions. */
     public void action(int action, int arg) { }
 
