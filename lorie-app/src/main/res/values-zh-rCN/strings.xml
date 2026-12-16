@@ -415,6 +415,8 @@
     <string name="xd_accel_nu_note">1 为对称，越小上升越早</string>
     <string name="xd_accel_reset">恢复默认</string>
     <string name="xd_accel_invalid">最快增益必须高于最慢增益</string>
+    <string name="xd_standard_pad">标准触摸板手势</string>
+    <string name="xd_standard_pad_note">轻点为点击，轻点后拖动为拖拽，双指滚动或右键，三指中键</string>
     <string name="xd_keys_via_ime">键盘先交给手机输入法</string>
     <string name="xd_keys_via_ime_note">给 Linux 和 Mac 打字时用手机输入法</string>
     <string name="xd_ime_corrections">输入法改错</string>

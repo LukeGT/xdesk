@@ -11,6 +11,7 @@ import com.termux.x11.app.R;
 import io.github.n2ray.xdesk.input.GestureOutput;
 import io.github.n2ray.xdesk.input.Input;
 import io.github.n2ray.xdesk.input.RichardsCurve;
+import io.github.n2ray.xdesk.input.StandardTouchpad;
 import io.github.n2ray.xdesk.input.Touches;
 import io.github.n2ray.xdesk.input.Touchpad;
 import io.github.n2ray.xdesk.input.Tuning;
@@ -27,6 +28,8 @@ final class TouchpadView extends View {
     private final float density;
     private final Tuning tuning;
     private final Touchpad pad;
+    private final StandardTouchpad standardPad;
+    private boolean standard;
     private final Touches touches = new Touches();
     private boolean used;
     private final long normalLongPress;
@@ -45,7 +48,7 @@ final class TouchpadView extends View {
         tuning = MotionTouches.tuning(this);
         normalLongPress = tuning.longPressMs;
         // Vibrations are the view's, the rest goes on as it is
-        pad = new Touchpad(tuning, MotionTouches.scheduler(this), new GestureOutput() {
+        GestureOutput sink = new GestureOutput() {
             @Override public void move(int dx, int dy) { output.move(dx, dy); }
             @Override public void button(int b, boolean down) { output.button(b, down); }
             @Override public void click(int b) { output.click(b); }
@@ -53,7 +56,9 @@ final class TouchpadView extends View {
             @Override public void action(int a, int arg) { output.action(a, arg); }
             @Override public void feedback(int kind) { haptic(TouchpadView.this, kind); }
             @Override public void accel(float v, float g) { Log.i("XDeskAccel", String.format(java.util.Locale.ROOT, "v_mm_s=%.0f gain=%.2f %s", v, g, tuning.curve)); }
-        });
+        };
+        pad = new Touchpad(tuning, MotionTouches.scheduler(this), sink);
+        standardPad = new StandardTouchpad(tuning, MotionTouches.scheduler(this), sink);
         setBackground(new PadBackground(c, 16));
         hint.setColor(Style.TEXT_DIM);
         hint.setTextSize(15 * density);
@@ -102,6 +107,18 @@ final class TouchpadView extends View {
         tuning.naturalScroll = on;
     }
 
+    /** Laptop-style gestures on the whole pad instead of XDesk's own. */
+    void setStandard(boolean on) {
+        if (on == standard) return;
+        cancel();
+        standard = on;
+    }
+
+    private void feed(Touches t) {
+        if (standard) standardPad.onTouch(t);
+        else pad.onTouch(t);
+    }
+
     @Override public boolean onTouchEvent(MotionEvent e) {
         if (!used && e.getActionMasked() == MotionEvent.ACTION_DOWN) {
             used = true;
@@ -109,23 +126,24 @@ final class TouchpadView extends View {
         }
         // Deliver touches as they happen, not batched to the vsync (as KeyInputView and the X view do)
         if (e.getActionMasked() == MotionEvent.ACTION_DOWN) requestUnbufferedDispatch(e);
-        MotionTouches.fill(touches, e);
         // Each batched sample is a step of its own, so nothing is smeared into one big move
+        MotionTouches.fill(touches, e);
         if (e.getActionMasked() == MotionEvent.ACTION_MOVE) {
-            for (int h = 0, n = e.getHistorySize(); h < n; h++) pad.onTouch(MotionTouches.fillHistorical(touches, e, h));
+            for (int h = 0, n = e.getHistorySize(); h < n; h++) feed(MotionTouches.fillHistorical(touches, e, h));
             MotionTouches.fill(touches, e);
         }
-        pad.onTouch(touches);
+        feed(touches);
         return true;
     }
 
     /** 手势做不完了（INPUT.md §2 cancel）：按着的都松开。 */
     void cancel() {
         pad.cancel();
+        standardPad.cancel();
     }
 
     @Override protected void onDetachedFromWindow() {
-        pad.cancel();
+        cancel();
         super.onDetachedFromWindow();
     }
 }
