@@ -53,12 +53,12 @@ public final class Touchpad {
     private final Velocity velocity = new Velocity();
     private final PointerRest rest = new PointerRest();
     private final PointerSpeed speed = new PointerSpeed();
+    private final CursorMotion motion = new CursorMotion(rest, speed);
     private final float[] travel2 = new float[2];
 
     private int state = IDLE;
     private int maxFingers, fingers;
     private long previousMoveAt;
-    private float trackingSpeed; // dp/ms, smoothed across one stroke
     private long downAt, lastTapUp = Long.MIN_VALUE / 2;
     private float downX, downY;
     private long lastT;
@@ -143,7 +143,7 @@ public final class Touchpad {
                 fingers = maxFingers = 1;
                 downAt = t.time;
                 previousMoveAt = downAt;
-                trackingSpeed = 0;
+                motion.beginStroke();
                 travelDp = 0;
                 gestured = scrolled = false;
                 rest.clear();
@@ -338,36 +338,7 @@ public final class Touchpad {
     }
 
     private void moveCursor(float dxDp, float dyDp, long interval, long dtMs) {
-        if (tuning.systemPointerAcceleration) {
-            // Relative HID counts at constant gain; Android owns the HDMI pointer curve.
-            if (rest.add(dxDp * tuning.pointerSpeed, dyDp * tuning.pointerSpeed)) out.move(rest.dx, rest.dy);
-            return;
-        }
-        if (tuning.macTracking) {
-            float x = dxDp * tuning.physicalX, y = dyDp * tuning.physicalY;
-            float gain = tuning.pointerSpeed * MacTracking.gain(Math.hypot(x, y) / interval);
-            if (rest.add(x * gain, y * gain)) out.move(rest.dx, rest.dy);
-            return;
-        }
-        // The user choosing the smooth acceleration outranks the desktop pad curve
-        if (tuning.desktopPad && !tuning.richards) {
-            // Gain in output counts per dp. Slow corrections stay precise on high-density phones.
-            float speed = (float) Math.hypot(dxDp, dyDp) / interval;
-            // Filter only the gain, so the pointer still responds to each movement immediately.
-            float weight = (float) -Math.expm1(-interval / 35.0);
-            trackingSpeed += weight * (speed - trackingSpeed);
-            // Leave headroom for the HDMI mouse seat's own acceleration.
-            float excess = Math.max(0f, trackingSpeed - 1f);
-            float fast = excess / (1f + excess);
-            // Squaring the fast portion keeps the slope continuous at the start of a flick.
-            float gain = tuning.pointerSpeed * (1f + 1.25f * trackingSpeed / (1f + trackingSpeed)
-                    - 0.15f * fast * fast);
-            if (rest.add(dxDp * gain, dyDp * gain)) out.move(rest.dx, rest.dy);
-            return;
-        }
-        float gain = speed.gain(tuning, tuning.paceDp((float) Math.hypot(dxDp, dyDp), dtMs), out), d = tuning.density;
-        // Moves are in pixels of the touched screen, as the touchpad has always sent them
-        if (rest.add(dxDp * d * gain, dyDp * d * gain)) out.move(rest.dx, rest.dy);
+        motion.move(tuning, out, dxDp, dyDp, interval, dtMs);
     }
 
     private static float span(Touches t) {
