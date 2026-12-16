@@ -163,4 +163,30 @@ public class RichardsAccelTest {
         float expected = 200 * RichardsCurve.DEFAULT.gain(v);
         assertEquals(expected, rec.moveX, expected * 0.1f);
     }
+
+    private static int steadyStroke(boolean desktop, boolean richards) {
+        Tuning t = new Tuning();
+        t.density = 2.5f;
+        t.desktopPad = desktop;
+        t.richards = richards;
+        Recorder out = new Recorder();
+        FakeScheduler clock = new FakeScheduler();
+        Touchpad pad = new Touchpad(t, clock, out);
+        Touches e = new Touches();
+        pad.onTouch(e.set(Touches.DOWN, 0, 0).pointer(0, 0, 0));
+        int settled = 0;
+        for (int ms = 16; ms <= 800; ms += 16) {
+            clock.advance(16);
+            pad.onTouch(e.set(Touches.MOVE, 0, ms).pointer(0, 0.6f * ms, 0));
+            if (ms == 400) settled = out.moveX;
+        }
+        return out.moveX - settled;
+    }
+
+    @Test public void smoothAccelerationOutranksTheDesktopPadCurve() {
+        int desktopOnly = steadyStroke(true, false);
+        int desktopSmooth = steadyStroke(true, true);
+        assertEquals(steadyStroke(false, true), desktopSmooth, 2);
+        assertTrue(desktopSmooth > desktopOnly * 1.5);
+    }
 }

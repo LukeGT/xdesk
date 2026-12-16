@@ -328,7 +328,8 @@ public final class Touchpad {
             if (rest.add(x * gain, y * gain)) out.move(rest.dx, rest.dy);
             return;
         }
-        if (tuning.desktopPad) {
+        // The user choosing the smooth acceleration outranks the desktop pad curve
+        if (tuning.desktopPad && !tuning.richards) {
             // Gain in output counts per dp. Slow corrections stay precise on high-density phones.
             float speed = (float) Math.hypot(dxDp, dyDp) / interval;
             // Filter only the gain, so the pointer still responds to each movement immediately.
