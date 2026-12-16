@@ -1,6 +1,7 @@
 // Host regression test: cc -std=c11 -Wall -Werror dri3-export.c -o dri3-export && ./dri3-export
 #include "../src/main/cpp/lorie/dri3-export.h"
 #include <assert.h>
+#include <stdlib.h>
 
 static void formats(void) {
     uint32_t fourcc = 0;
@@ -29,17 +30,23 @@ static void layout(void) {
 }
 
 static void nativeHandle(void) {
-    struct { struct lorie_native_handle h; int rest[3]; } good = { { LORIE_NATIVE_HANDLE_VERSION, 2, 1 }, { 7, 8, 9 } };
+    struct lorie_native_handle *good = calloc(1, sizeof(*good) + 3 * sizeof(int));
+    assert(good);
+    good->version = LORIE_NATIVE_HANDLE_VERSION;
+    good->numFds = 2;
+    good->numInts = 1;
+    good->data[0] = 7;
     int fd = -1;
-    assert(lorieNativeHandleDmaBufFd(&good.h, &fd) && fd == 7);
-    good.h.numFds = 0;
-    assert(!lorieNativeHandleDmaBufFd(&good.h, &fd));
-    good.h.numFds = 2;
-    good.h.version = 16;
-    assert(!lorieNativeHandleDmaBufFd(&good.h, &fd));
-    good.h.version = LORIE_NATIVE_HANDLE_VERSION;
-    good.rest[0] = -1;
-    assert(!lorieNativeHandleDmaBufFd(&good.h, &fd));
+    assert(lorieNativeHandleDmaBufFd(good, &fd) && fd == 7);
+    good->numFds = 0;
+    assert(!lorieNativeHandleDmaBufFd(good, &fd));
+    good->numFds = 2;
+    good->version = 16;
+    assert(!lorieNativeHandleDmaBufFd(good, &fd));
+    good->version = LORIE_NATIVE_HANDLE_VERSION;
+    good->data[0] = -1;
+    assert(!lorieNativeHandleDmaBufFd(good, &fd));
+    free(good);
     assert(!lorieNativeHandleDmaBufFd(NULL, &fd));
 }
 

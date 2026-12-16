@@ -189,7 +189,7 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback, Re
         cursor.setScaleType(android.widget.ImageView.ScaleType.FIT_XY);
         cursor.setVisibility(View.GONE);
         root.addView(cursor, new FrameLayout.LayoutParams(1, 1, Gravity.TOP | Gravity.START));
-        control = new Control(receiver, view, ui);
+        control = new Control(receiver, view, ui, this::placeCursor);
         ime = new ImeView(this, control);
         root.addView(ime, new FrameLayout.LayoutParams(1, 1));
         root.setOnTouchListener((v, e) -> controlling() && control.onTouch(e));
@@ -719,6 +719,9 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback, Re
         if (videoWidth <= 0 || videoHeight <= 0 || sw <= 0 || sh <= 0) return;
         float scale = Math.min((float) sw / videoWidth, (float) sh / videoHeight);
         float pw = videoWidth * scale, ph = videoHeight * scale;
+        float ox = (sw - pw) / 2 + view.getTranslationX(), oy = (sh - ph) / 2 + view.getTranslationY();
+        pw *= view.getScaleX();
+        ph *= view.getScaleY();
         int w = Math.max(1, Math.round(cursorW * pw)), h = Math.max(1, Math.round(cursorH * pw));
         FrameLayout.LayoutParams p = (FrameLayout.LayoutParams) cursor.getLayoutParams();
         if (p.width != w || p.height != h) {
@@ -726,12 +729,13 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback, Re
             p.height = h;
             cursor.setLayoutParams(p);
         }
-        cursor.setTranslationX((sw - pw) / 2 + cursorX * pw - cursorHotX * pw);
-        cursor.setTranslationY((sh - ph) / 2 + cursorY * ph - cursorHotY * pw);
+        cursor.setTranslationX(ox + cursorX * pw - cursorHotX * pw);
+        cursor.setTranslationY(oy + cursorY * ph - cursorHotY * pw);
     }
 
     @Override
     public void cursorShape(android.graphics.Bitmap shape, float width, float height, float hotX, float hotY) {
+        moves.barrier();
         ui.post(() -> {
             cursor.setImageBitmap(shape);
             cursorW = width;
@@ -742,14 +746,21 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback, Re
         });
     }
 
+    private final CursorMoves moves = new CursorMoves((x, y, shown) -> {
+        cursorX = x;
+        cursorY = y;
+        cursor.setVisibility(shown && cursor.getDrawable() != null ? View.VISIBLE : View.GONE);
+        placeCursor();
+    });
+
     @Override
     public void cursorPosition(float x, float y, boolean shown) {
-        ui.post(() -> {
-            cursorX = x;
-            cursorY = y;
-            cursor.setVisibility(shown && cursor.getDrawable() != null ? View.VISIBLE : View.GONE);
-            placeCursor();
-        });
+        cursorPosition(x, y, shown, null);
+    }
+
+    @Override public void cursorPosition(float x, float y, boolean shown, Runnable applied) {
+        Runnable move = moves.update(x, y, shown, applied);
+        if (move != null) ui.post(move);
     }
 
     @Override
@@ -774,6 +785,7 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback, Re
 
     @Override
     public void idle() {
+        moves.barrier();
         ui.post(() -> {
             state = State.IDLE;
             videoWidth = videoHeight = 0;
@@ -836,6 +848,7 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback, Re
     @Override
     public void videoSize(int width, int height) {
         ui.post(() -> {
+            if (videoWidth != width || videoHeight != height) control.release();
             videoWidth = width;
             videoHeight = height;
             fitVideo();
@@ -898,6 +911,7 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback, Re
     private void applyPadMode() {
         boolean pad = padOverride != null ? padOverride : !phoneWantsTouch;
         // 像平板 on the phone: direct touch passes a finger; otherwise direct touch is the mouse-only kind (INPUT.md §3.2)
+        control.setDesktop(phoneInputMode == 1 || phoneInputMode == 3);
         control.setFingers(phoneWantsTouch);
         control.setTouchpad(pad);
         modeTool.setText(pad ? R.string.bar_touchpad : R.string.bar_direct);
@@ -997,6 +1011,17 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback, Re
                     dialog.dismiss();
                 });
         panel.addView(controlRow, new LinearLayout.LayoutParams(-1, -2));
+
+        if (io.github.rasulnurmamedow.moonlighthost.Moonlight.AVAILABLE) {
+            View media = optionRow(Chrome.COMPUTER, getString(R.string.moonlight), Chrome.TEXT,
+                    new Chrome.Toggle(this, store.moonlight()), v -> {
+                        store.setMoonlight(!store.moonlight());
+                        Toast.makeText(this, store.moonlight() ? R.string.moonlight_on : R.string.moonlight_off,
+                                Toast.LENGTH_LONG).show();
+                        dialog.dismiss();
+                    });
+            panel.addView(media, new LinearLayout.LayoutParams(-1, -2));
+        }
 
         View forgetRow = optionRow(Chrome.FORGET, getString(R.string.menu_forget), Chrome.DANGER, null, v -> {
             store.forgetPhones();

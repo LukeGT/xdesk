@@ -27,11 +27,21 @@ final class TouchpadView extends View {
     private final Touchpad pad;
     private final Touches touches = new Touches();
     private boolean used;
+    private final long normalLongPress;
+
+    void setDesktop(boolean desktop, boolean mac) {
+        if (tuning.desktopPad == desktop && tuning.macTracking == mac) return;
+        pad.cancel();
+        tuning.desktopPad = desktop;
+        tuning.macTracking = mac;
+        tuning.longPressMs = desktop ? Math.max(600, normalLongPress) : normalLongPress;
+    }
 
     TouchpadView(Context c, final GestureOutput output) {
         super(c);
         density = c.getResources().getDisplayMetrics().density;
         tuning = MotionTouches.tuning(this);
+        normalLongPress = tuning.longPressMs;
         // Vibrations are the view's, the rest goes on as it is
         pad = new Touchpad(tuning, MotionTouches.scheduler(this), new GestureOutput() {
             @Override public void move(int dx, int dy) { output.move(dx, dy); }
@@ -84,7 +94,15 @@ final class TouchpadView extends View {
             used = true;
             invalidate();
         }
-        pad.onTouch(MotionTouches.fill(touches, e));
+        // Deliver touches as they happen, not batched to the vsync (as KeyInputView and the X view do)
+        if (e.getActionMasked() == MotionEvent.ACTION_DOWN) requestUnbufferedDispatch(e);
+        MotionTouches.fill(touches, e);
+        // Each batched sample is a step of its own, so nothing is smeared into one big move
+        if (e.getActionMasked() == MotionEvent.ACTION_MOVE) {
+            for (int h = 0, n = e.getHistorySize(); h < n; h++) pad.onTouch(MotionTouches.fillHistorical(touches, e, h));
+            MotionTouches.fill(touches, e);
+        }
+        pad.onTouch(touches);
         return true;
     }
 

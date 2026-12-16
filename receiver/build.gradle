@@ -2,6 +2,7 @@ apply plugin: 'com.android.application'
 apply from: '../lorie/version.gradle'
 
 android {
+    buildFeatures { buildConfig = true }
     namespace 'io.github.n2ray.xdesk.receiver'
     compileSdkVersion 34
     defaultConfig {
@@ -9,8 +10,9 @@ android {
         // Old projectors and TV boxes run Android 7 or earlier
         minSdkVersion 21
         targetSdkVersion 34
-        // Same version as XDesk itself, from -PxdeskVersion (see lorie/version.gradle)
-        versionCode xdeskVersionCode
+        // Signed receivers share an application ID and certificate with xdesx.
+        // Match xdesx 1.0.1 in both directions. Coordinate the next bump across both repos.
+        versionCode 10001
         versionName xdeskVersionName
     }
 
@@ -36,6 +38,8 @@ android {
 }
 
 dependencies {
+    testImplementation 'junit:junit:4.13.2'
     // The gesture engine, shared with the phone
     implementation project(':input-core')
+    implementation project(':moonlight')
 }
