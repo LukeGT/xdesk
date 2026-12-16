@@ -1077,6 +1077,8 @@ public class LorieView extends SurfaceView implements InputStub {
     private native void setCursorHidden(long ptr, boolean hidden);
 
     public void sendMouseEvent(float x, float y, int whichButton, boolean buttonDown, boolean relative) { sendMouseEvent(mNativeContext, x, y, whichButton, buttonDown, relative); }
+    /** Relative motion the X server must not accelerate: the sender (the touchpad) has applied its own gain already. The server reads detail 255 as such a delta. */
+    public void sendUnacceleratedMotion(float dx, float dy) { sendMouseEvent(mNativeContext, dx, dy, -1, false, true); }
     @FastNative private native void sendMouseEvent(long ptr, float x, float y, int whichButton, boolean buttonDown, boolean relative);
 
     public void sendTouchEvent(int action, int id, int x, int y) { sendTouchEvent(mNativeContext, action, id, x, y); }

@@ -42,6 +42,13 @@ final class DesktopInput implements InputSink {
         if (v != null) v.sendMouseEvent(dx, dy, InputStub.BUTTON_UNDEFINED, false, true);
     }
 
+    /** The touchpad's moves carry its own gain: X's pointer acceleration (a mouse's) is not applied on top. */
+    @Override public void moveUnaccelerated(int dx, int dy) {
+        LorieView v = view();
+        setCursorHidden(v, false);
+        if (v != null) v.sendUnacceleratedMotion(dx, dy);
+    }
+
     @Override public void moveToFraction(float x, float y) {
         LorieView v = view();
         if (v == null) return;
