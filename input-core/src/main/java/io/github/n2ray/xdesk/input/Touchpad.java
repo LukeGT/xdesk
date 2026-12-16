@@ -58,6 +58,7 @@ public final class Touchpad {
     private float trackingSpeed; // dp/ms, smoothed across one stroke
     private long downAt, lastTapUp = Long.MIN_VALUE / 2;
     private float downX, downY;
+    private long lastT;
     private float lastX, lastY, travelDp, armedTravelDp, pendingX, pendingY;
     private boolean rebase, gestured, scrolled;
     // Two fingers
@@ -216,6 +217,7 @@ public final class Touchpad {
     private void setLast(Touches t) {
         lastX = t.centroidX();
         lastY = t.centroidY();
+        lastT = t.time;
         rebase = false;
     }
 
@@ -229,6 +231,8 @@ public final class Touchpad {
         float dx = (x - lastX) / d, dy = (y - lastY) / d;
         lastX = x;
         lastY = y;
+        long dtMs = t.time - lastT;
+        lastT = t.time;
         float step = Math.abs(dx) + Math.abs(dy);
         long interval = Math.max(1, t.time - previousMoveAt);
         previousMoveAt = t.time;
@@ -244,12 +248,12 @@ public final class Touchpad {
                     scheduler.cancel(longPress);
                     state = CURSOR;
                 } else if (travelDp >= tuning.slopDp) state = CURSOR;
-                moveCursor(dx, dy, interval);
+                moveCursor(dx, dy, interval, dtMs);
                 break;
             case CURSOR:
             case THREE_DRAG:
             case DRAG:
-                moveCursor(dx, dy, interval);
+                moveCursor(dx, dy, interval, dtMs);
                 break;
             case LONG_ARMED:
             case TAP_ARMED:
@@ -262,7 +266,7 @@ public final class Touchpad {
                     out.button(Input.LEFT, true);
                     if (!tuning.desktopPad) {
                         out.feedback(Input.FEEDBACK_LONG_PRESS);
-                        moveCursor(pendingX, pendingY, interval);
+                        moveCursor(pendingX, pendingY, interval, 0);
                     }
                 }
                 break;
@@ -309,7 +313,7 @@ public final class Touchpad {
         }
     }
 
-    private void moveCursor(float dxDp, float dyDp, long interval) {
+    private void moveCursor(float dxDp, float dyDp, long interval, long dtMs) {
         if (tuning.systemPointerAcceleration) {
             // Relative HID counts at constant gain; Android owns the HDMI pointer curve.
             if (rest.add(dxDp * tuning.pointerSpeed, dyDp * tuning.pointerSpeed)) out.move(rest.dx, rest.dy);
@@ -336,7 +340,7 @@ public final class Touchpad {
             if (rest.add(dxDp * gain, dyDp * gain)) out.move(rest.dx, rest.dy);
             return;
         }
-        float gain = tuning.gain((float) Math.hypot(dxDp, dyDp)), d = tuning.density;
+        float gain = tuning.gain(tuning.paceDp((float) Math.hypot(dxDp, dyDp), dtMs)), d = tuning.density;
         // Moves are in pixels of the touched screen, as the touchpad has always sent them
         if (rest.add(dxDp * d * gain, dyDp * d * gain)) out.move(rest.dx, rest.dy);
     }

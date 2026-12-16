@@ -38,6 +38,16 @@ final class MotionTouches {
         return t;
     }
 
+    /** Overwrites a filled MOVE with the batched sample at this history position. */
+    static Touches fillHistorical(Touches t, MotionEvent e, int pos) {
+        t.time = e.getHistoricalEventTime(pos);
+        for (int i = 0; i < t.count; i++) {
+            t.x[i] = e.getHistoricalX(i, pos);
+            t.y[i] = e.getHistoricalY(i, pos);
+        }
+        return t;
+    }
+
     /** The system's timings (they follow the accessibility settings) and the screen's density. */
     static Tuning tuning(View v) {
         Tuning t = new Tuning();

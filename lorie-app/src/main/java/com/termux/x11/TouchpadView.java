@@ -27,7 +27,6 @@ final class TouchpadView extends View {
     private final Touchpad pad;
     private final Touches touches = new Touches();
     private boolean used;
-    private long lastSampleAt;
     private final long normalLongPress;
 
     void setDesktop(boolean desktop, boolean mac) {
@@ -95,19 +94,15 @@ final class TouchpadView extends View {
             used = true;
             invalidate();
         }
-        // Preserve the time between samples when Android batches moves.
-        if (tuning.macTracking && e.getActionMasked() == MotionEvent.ACTION_MOVE) {
-            for (int i = 0; i < e.getHistorySize(); i++) {
-                long time = e.getHistoricalEventTime(i);
-                if (time > lastSampleAt && time < e.getEventTime()) {
-                    pad.onTouch(MotionTouches.fill(touches, e, i));
-                    lastSampleAt = time;
-                }
-            }
-            if (e.getEventTime() <= lastSampleAt) return true;
+        // Deliver touches as they happen, not batched to the vsync (as KeyInputView and the X view do)
+        if (e.getActionMasked() == MotionEvent.ACTION_DOWN) requestUnbufferedDispatch(e);
+        MotionTouches.fill(touches, e);
+        // Each batched sample is a step of its own, so nothing is smeared into one big move
+        if (e.getActionMasked() == MotionEvent.ACTION_MOVE) {
+            for (int h = 0, n = e.getHistorySize(); h < n; h++) pad.onTouch(MotionTouches.fillHistorical(touches, e, h));
+            MotionTouches.fill(touches, e);
         }
-        pad.onTouch(MotionTouches.fill(touches, e));
-        lastSampleAt = e.getEventTime();
+        pad.onTouch(touches);
         return true;
     }
 
