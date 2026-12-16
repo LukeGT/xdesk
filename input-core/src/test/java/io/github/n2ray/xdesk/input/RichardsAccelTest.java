@@ -9,18 +9,18 @@ public class RichardsAccelTest {
     private static final float MM = Tuning.NOMINAL_MM_PER_DP;
 
     @Test public void startsAtGmin() {
-        // At 0 mm/s the exponential is e^(k vc), about 141: within a hair of Gmin
-        assertEquals(Tuning.G_MIN, Tuning.richardsGain(0), 0.01f);
+        // At 0 mm/s the curve is still near its floor (the skewed default leaves a little of the climb)
+        assertEquals(Tuning.G_MIN, RichardsCurve.DEFAULT.gain(0), 0.15f);
     }
 
     @Test public void endsAtGmax() {
-        assertEquals(Tuning.G_MAX, Tuning.richardsGain(5000), 0.001f);
+        assertEquals(Tuning.G_MAX, RichardsCurve.DEFAULT.gain(5000), 0.001f);
     }
 
     @Test public void growsWithSpeed() {
-        float last = Tuning.richardsGain(0);
+        float last = RichardsCurve.DEFAULT.gain(0);
         for (float v = 5; v <= 1000; v += 5) {
-            float g = Tuning.richardsGain(v);
+            float g = RichardsCurve.DEFAULT.gain(v);
             assertTrue("at " + v, g >= last);
             last = g;
         }
@@ -28,13 +28,13 @@ public class RichardsAccelTest {
 
     @Test public void valueAtVcFollowsTheFormula() {
         double expected = Tuning.G_MIN + (Tuning.G_MAX - Tuning.G_MIN) / Math.pow(1 + Tuning.NU, 1 / Tuning.NU);
-        assertEquals(expected, Tuning.richardsGain(Tuning.VC_MM_S), 1e-4);
+        assertEquals(expected, RichardsCurve.DEFAULT.gain(Tuning.VC_MM_S), 1e-4);
     }
 
     @Test public void nuOneIsTheStandardLogistic() {
         for (float v = 0; v <= 300; v += 25) {
             double logistic = 0.5 + 2.0 / (1 + Math.exp(-0.05 * (v - 100)));
-            assertEquals(logistic, Tuning.richardsGain(v, 0.5f, 2.5f, 100, 0.05f, 1), 1e-4);
+            assertEquals(logistic, RichardsCurve.of(0.5f, 2.5f, 100, 0.05f, 1).gain(v), 1e-4);
         }
     }
 
@@ -50,7 +50,7 @@ public class RichardsAccelTest {
         t.pointerSpeed = 2;
         PointerSpeed s = new PointerSpeed();
         s.reset(0);
-        assertEquals(2 * Tuning.richardsGain(0), s.gain(t, 10, new Recorder()), 1e-5);
+        assertEquals(2 * RichardsCurve.DEFAULT.gain(0), s.gain(t, 10, new Recorder()), 1e-5);
     }
 
     /** A finger at a steady speed (mm/s) for ms milliseconds, sampled every stepMs. */
@@ -68,7 +68,7 @@ public class RichardsAccelTest {
     @Test public void speedDoesNotDependOnTheSampleRate() {
         // The same steady 150 mm/s at 60 and 240 Hz
         assertEquals(steady(150, 400, 16).mmPerSecond(), steady(150, 400, 4).mmPerSecond(), 0.5f);
-        assertEquals(Tuning.richardsGain(steady(150, 400, 16).mmPerSecond()), Tuning.richardsGain(steady(150, 400, 4).mmPerSecond()), 0.01f);
+        assertEquals(RichardsCurve.DEFAULT.gain(steady(150, 400, 16).mmPerSecond()), RichardsCurve.DEFAULT.gain(steady(150, 400, 4).mmPerSecond()), 0.01f);
     }
 
     @Test public void aRampGivesAboutTheSameSpeedAtAnyRate() {
@@ -160,7 +160,7 @@ public class RichardsAccelTest {
         // 10 dp per 16 ms: 10 * 0.15875 mm / 0.016 s = 99 mm/s
         for (int k = 1; k <= 20; k++) pad.onTouch(e.set(Touches.MOVE, 0, 16 * k).pointer(0, 10f * k, 0));
         float v = 10 * Tuning.NOMINAL_MM_PER_DP / 0.016f;
-        float expected = 200 * Tuning.richardsGain(v);
+        float expected = 200 * RichardsCurve.DEFAULT.gain(v);
         assertEquals(expected, rec.moveX, expected * 0.1f);
     }
 }

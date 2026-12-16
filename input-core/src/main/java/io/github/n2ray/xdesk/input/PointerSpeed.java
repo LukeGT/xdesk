@@ -44,7 +44,7 @@ final class PointerSpeed {
     /** The gain for a move of this many dp: Tuning's choice. The speed and gain go to out now and then, for tuning. */
     float gain(Tuning tuning, float paceDp, GestureOutput out) {
         if (!tuning.richards) return tuning.gain(paceDp);
-        float g = tuning.pointerSpeed * Tuning.richardsGain(speed);
+        float g = tuning.pointerSpeed * tuning.curve.gain(speed);
         if (lastTime - lastReport >= REPORT_MS) {
             lastReport = lastTime;
             out.accel(speed, g);
