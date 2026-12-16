@@ -563,4 +563,29 @@ public class StandardTouchpadTest {
         assertEquals(0, count("move"));
         assertEquals(0, count("button"));
     }
+
+    // Smooth acceleration
+
+    /** A slow drag, 2 px every 16 ms (about 20 mm/s); how far the pointer went after the drag was decided. */
+    private int slowDragTravel() {
+        land(0, 100, 100, 0);
+        move(0, 130, 100, 10);
+        // The speed average settles first, over the entry's fast first move
+        for (int k = 1; k <= 40; k++) move(0, 130 + 2 * k, 100, 10 + 16 * k);
+        int before = rec.moveX;
+        for (int k = 41; k <= 60; k++) move(0, 130 + 2 * k, 100, 10 + 16 * k);
+        return rec.moveX - before;
+    }
+
+    @Test public void smoothAccelerationScalesTheDrag() {
+        int old = slowDragTravel();
+        setUp();
+        tuning.richards = true;
+        rec.moveX = 0;
+        down[0] = false;
+        int smooth = slowDragTravel();
+        float v = 2 * Tuning.NOMINAL_MM_PER_DP / 0.016f;
+        assertEquals(40 * RichardsCurve.DEFAULT.gain(v), smooth, 3f);
+        assertTrue(smooth < old * 0.6f);
+    }
 }

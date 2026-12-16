@@ -64,6 +64,7 @@ public final class StandardTouchpad {
     private final GestureOutput out;
     private final Touchpad multiPad;
     private final PointerRest rest = new PointerRest();
+    private final PointerSpeed speed = new PointerSpeed();
     /** For the events that come from no touch. */
     private final Touches noTouches = new Touches();
 
@@ -331,6 +332,7 @@ public final class StandardTouchpad {
 
     private void rebase(Touches t) {
         if (t.count == 0) return;
+        speed.reset(t.time);
         lastX = t.stayingX();
         lastY = t.stayingY();
     }
@@ -344,6 +346,7 @@ public final class StandardTouchpad {
         move[1] = (y - lastY) / d;
         lastX = x;
         lastY = y;
+        speed.add(t.time, move[0], move[1], tuning.mmPerDp);
         if (sum) {
             sumX += move[0];
             sumY += move[1];
@@ -352,7 +355,7 @@ public final class StandardTouchpad {
     }
 
     private void moveCursor(float[] dp) {
-        float gain = tuning.gain((float) Math.hypot(dp[0], dp[1])), d = tuning.density;
+        float gain = speed.gain(tuning, (float) Math.hypot(dp[0], dp[1]), out), d = tuning.density;
         if (rest.add(dp[0] * d * gain, dp[1] * d * gain)) out.move(rest.dx, rest.dy);
     }
 
