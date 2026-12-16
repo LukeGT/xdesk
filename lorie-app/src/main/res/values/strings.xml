@@ -436,6 +436,8 @@
     <string name="xd_accel_nu_note">1 is symmetric; lower climbs sooner</string>
     <string name="xd_accel_reset">Reset to defaults</string>
     <string name="xd_accel_invalid">The fastest gain must stay above the slowest</string>
+    <string name="xd_standard_pad">Standard touchpad gestures</string>
+    <string name="xd_standard_pad_note">Tap clicks, tap and drag drags, two fingers scroll or right click, three fingers middle click</string>
     <string name="xd_keys_via_ime">Keyboard through the phone\'s input method</string>
     <string name="xd_keys_via_ime_note">Type into Linux and Macs with the phone\'s input method</string>
     <string name="xd_ime_corrections">Input method corrections</string>
