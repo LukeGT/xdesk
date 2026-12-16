@@ -8,7 +8,7 @@ import org.junit.Before;
 import org.junit.Test;
 
 public class StandardTouchpadTest {
-    private static final long X = StandardTouchpad.DRAG_AFTER_MS, Y = StandardTouchpad.FOLLOW_UP_MS;
+    private static final long X = StandardTimings.DRAG_AFTER_MS, Y = StandardTimings.FOLLOW_UP_MS;
     private static final int FINGERS = 4;
 
     private final Tuning tuning = new Tuning();
@@ -142,11 +142,60 @@ public class StandardTouchpadTest {
         assertTrue(rec.moveX > 0);
     }
 
+    @Test public void aLongerDragAfterKeepsALongerTouchATap() {
+        tuning.standard = StandardTimings.of(300, Y, 8);
+        land(0, 100, 100, 0);
+        lift(0, X + 100);
+        clock.advance(X + 100 + Y + 50);
+        assertEquals(1, count("button 1 down"));
+        assertEquals(0, count("move"));
+    }
+
+    @Test public void aShorterDragAfterMakesTheSameTouchADrag() {
+        tuning.standard = StandardTimings.of(40, Y, 8);
+        land(0, 100, 100, 0);
+        clock.advance(60);
+        move(0, 103, 100, 70);
+        lift(0, 100);
+        clock.advance(1000);
+        assertEquals(0, count("button"));
+        assertTrue(rec.moveX > 0);
+    }
+
+    @Test public void aSmallerSlopCircleStartsTheDragSooner() {
+        tuning.standard = StandardTimings.of(X, Y, 3);
+        land(0, 100, 100, 0);
+        move(0, 104, 100, 10);
+        lift(0, 20);
+        clock.advance(1000);
+        assertEquals(0, count("button"));
+        assertTrue(rec.moveX > 0);
+    }
+
+    @Test public void aLongerFollowUpWindowStillCarriesTheDragOn() {
+        tuning.standard = StandardTimings.of(X, 400, 8);
+        land(0, 100, 100, 0);
+        lift(0, 50);
+        land(0, 100, 100, 50 + Y + 100);
+        move(0, 150, 100, 50 + Y + 130);
+        lift(0, 50 + Y + 150);
+        clock.advance(2000);
+        assertEquals(1, count("button 1 down"));
+        assertEquals(1, count("button 1 up"));
+    }
+
+    @Test public void theDefaultFollowUpWindowEndsBeforeALaterTouch() {
+        land(0, 100, 100, 0);
+        lift(0, 50);
+        clock.advance(50 + Y + 50);
+        assertEquals(1, count("button 1 up"));
+    }
+
     @Test public void tapThenDragCarriesOnWithTheButtonAlreadyDown() {
         land(0, 100, 100, 0);
         lift(0, 50);
         land(0, 100, 100, 50 + Y - 20);
-        move(0, 100 + tuning.slopDp + 2, 100, 50 + Y - 4);
+        move(0, 100 + tuning.standard.slopDp + 2, 100, 50 + Y - 4);
         assertEquals(Arrays.asList("button 1 down"), rec.raw.subList(0, 1));
         assertEquals(1, count("move"));
         move(0, 200, 100, 50 + Y + 20);
@@ -340,7 +389,7 @@ public class StandardTouchpadTest {
         assertTrue(!s.followUp);
         assertEquals(X, s.dragAfterMs);
         assertEquals(Y, s.followUpMs);
-        assertEquals(tuning.slopDp, s.slopDp, 0.001f);
+        assertEquals(tuning.standard.slopDp, s.slopDp, 0.001f);
     }
 
     @Test public void slopDragStats() {
@@ -443,7 +492,7 @@ public class StandardTouchpadTest {
         lift(0, 60);
         String line = lastStats().format();
         assertTrue(line, line.startsWith("outcome=tap1 fingers=1 max_fingers=1 contact_ms=60 "));
-        assertTrue(line, line.contains(" trigger=lift landing_gaps_ms=- late_finger_ms=- since_prev_ms=- follow_up=0 drag_after_ms=120 follow_up_ms=200 slop_dp=8.0"));
+        assertTrue(line, line.contains(" trigger=lift landing_gaps_ms=- late_finger_ms=- since_prev_ms=- follow_up=0 drag_after_ms=120 follow_up_ms=150 slop_dp=8.0"));
     }
 
     // Two fingers: Touchpad's scroll, pinch and momentum

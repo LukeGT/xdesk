@@ -10,7 +10,7 @@ import io.github.n2ray.xdesk.input.GestureStats.Trigger;
  * <ul>
  * <li>One finger moves the cursor, a tap clicks left. A tap then a drag is a click-and-drag.</li>
  * <li>Two fingers: a tap is a right click. Three: a tap is a middle click. Four: a tap does nothing, as in Touchpad.</li>
- * <li>A touch is a tap until it has lasted DRAG_AFTER_MS or left the slop circle round where it landed; the cursor stays
+ * <li>A touch is a tap until it has lasted dragAfterMs or left the slop circle round where it landed; the cursor stays
  * put until then, and the travel so far goes out as one move. A finger landing meanwhile restarts the wait, and raises
  * the finger count of the gesture for good; lifting never lowers it. All fingers up end it.</li>
  * <li>With two or more fingers everything but the taps is Touchpad's own: scroll with momentum, pinch, and the three-
@@ -18,15 +18,13 @@ import io.github.n2ray.xdesk.input.GestureStats.Trigger;
  * </ul>
  */
 public final class StandardTouchpad {
-    /** The two timings of the gestures: a touch longer than DRAG_AFTER_MS is a drag, a tap's button stays down FOLLOW_UP_MS for a follow-up. */
-    public static final long DRAG_AFTER_MS = 120, FOLLOW_UP_MS = 200;
     private static final int MAX_FINGERS = 4;
 
     private enum State {
         IDLE,
         /** One finger down, tap or drag not known yet. */
         UNDECIDED,
-        /** A single tap ended and its button is still down; a finger landing within FOLLOW_UP_MS is its follow-up. */
+        /** A single tap ended and its button is still down; a finger landing within followUpMs is its follow-up. */
         FOLLOW_UP_WAIT,
         /** The follow-up finger is down, undecided: a drag carries on with the button down, a tap releases it and taps again. */
         FOLLOW_UP_UNDECIDED,
@@ -124,7 +122,7 @@ public final class StandardTouchpad {
 
     /**
      * The one transition function. Fingers have been counted already. A tap presses the left button and holds it for
-     * FOLLOW_UP_MS: a follow-up drag carries on with it, a second tap lets go and presses again, and with nothing it
+     * followUpMs: a follow-up drag carries on with it, a second tap lets go and presses again, and with nothing it
      * is let go when the time is up. Touchpad's decisions come back in as events while it is fed the touches.
      */
     private void step(Event e, Touches t, long now) {
@@ -203,7 +201,7 @@ public final class StandardTouchpad {
             case LAND:
                 // A finger more: the wait starts over. A follow-up gives its button up, Touchpad takes the fingers over
                 scheduler.cancel(dragTimeout);
-                scheduler.post(dragTimeout, DRAG_AFTER_MS);
+                scheduler.post(dragTimeout, tuning.standard.dragAfterMs);
                 if (state == State.FOLLOW_UP_UNDECIDED) out.button(Input.LEFT, false);
                 boolean first = state != State.MULTI_UNDECIDED;
                 count = Math.min(MAX_FINGERS, count + 1);
@@ -214,7 +212,7 @@ public final class StandardTouchpad {
             case MOVE:
                 delta(t, true);
                 // The cursor waits so that a tap lands where it was; leaving the slop circle round the landing point is a drag
-                if (Math.hypot(sumX, sumY) >= tuning.slopDp) decideDrag(Trigger.SLOP, now);
+                if (Math.hypot(sumX, sumY) >= tuning.standard.slopDp) decideDrag(Trigger.SLOP, now);
                 break;
             case DRAG_TIMEOUT:
                 decideDrag(Trigger.TIMER, now);
@@ -286,7 +284,7 @@ public final class StandardTouchpad {
             if (state == State.FOLLOW_UP_UNDECIDED) out.button(Input.LEFT, false);
             out.feedback(Input.FEEDBACK_CLICK);
             out.button(Input.LEFT, true);
-            scheduler.post(followUpTimeout, FOLLOW_UP_MS);
+            scheduler.post(followUpTimeout, tuning.standard.followUpMs);
             stats.outcome = Outcome.TAP1;
             finish(now);
             enter(State.FOLLOW_UP_WAIT);
@@ -305,12 +303,12 @@ public final class StandardTouchpad {
         stats.followUp = followUp;
         stats.afterAnother = ended;
         stats.sincePreviousMs = ended ? t.time - lastEnd : 0;
-        stats.dragAfterMs = DRAG_AFTER_MS;
-        stats.followUpMs = FOLLOW_UP_MS;
-        stats.slopDp = tuning.slopDp;
+        stats.dragAfterMs = tuning.standard.dragAfterMs;
+        stats.followUpMs = tuning.standard.followUpMs;
+        stats.slopDp = tuning.standard.slopDp;
         originX = t.centroidX();
         originY = t.centroidY();
-        scheduler.post(dragTimeout, DRAG_AFTER_MS);
+        scheduler.post(dragTimeout, tuning.standard.dragAfterMs);
     }
 
     /**
@@ -319,7 +317,7 @@ public final class StandardTouchpad {
      */
     private void lateFinger(Touches t, long now) {
         scheduler.cancel(dragTimeout);
-        scheduler.post(dragTimeout, DRAG_AFTER_MS);
+        scheduler.post(dragTimeout, tuning.standard.dragAfterMs);
         stats.late = true;
         stats.lateFingerMs = now - firstTime;
         count = Math.min(MAX_FINGERS, count + 1);
