@@ -78,12 +78,56 @@ public class StandardTouchpadTest {
         move(0, 102, 101, 20);
         lift(0, 60);
         assertEquals(1, count("button 1 down"));
+        assertEquals(0, count("move"));
+    }
+
+    @Test public void tapEmitsNoMotion() {
+        land(0, 100, 100, 0);
+        move(0, 104, 103, 20);
+        lift(0, 60);
+        assertEquals(Arrays.asList("button 1 down", "button 1 up"), rec.raw);
+    }
+
+    @Test public void slopExitFlushesTheExactAccumulatedTravel() {
+        land(0, 100, 100, 0);
+        move(0, 103, 100, 10);
+        move(0, 105, 104, 20);
+        assertEquals(0, count("move"));
+        // Leaves the circle: 9 across and 4 down in all, flushed as one move with the gain of that distance
+        move(0, 109, 104, 30);
+        assertEquals(1, count("move"));
+        float gain = tuning.gain((float) Math.hypot(9, 4));
+        assertEquals((int) (9 * gain), rec.moveX);
+        assertEquals((int) (4 * gain), rec.moveY);
+    }
+
+    @Test public void slopIsDistanceFromTheLandingPointNotPathLength() {
+        land(0, 100, 100, 0);
+        // A path of 18 dp that ends 2 dp from where it began stays inside the circle
+        move(0, 106, 100, 10);
+        move(0, 100, 100, 20);
+        move(0, 102, 100, 30);
+        assertEquals(0, count("move"));
+        lift(0, 60);
+        assertEquals(1, count("button 1 down"));
+    }
+
+    @Test public void timerExitFlushesTheTravelInsideTheCircle() {
+        land(0, 100, 100, 0);
+        move(0, 103, 102, 20);
+        assertEquals(0, count("move"));
+        clock.advance(X + 1);
+        assertEquals(1, count("move"));
+        float gain = tuning.gain((float) Math.hypot(3, 2));
+        assertEquals((int) (3 * gain), rec.moveX);
+        move(0, 113, 102, X + 20);
+        assertEquals(2, count("move"));
     }
 
     @Test public void oneFingerDragMovesAtOnceAndDoesNotClick() {
         land(0, 100, 100, 0);
         move(0, 110, 100, 16);
-        assertTrue("moves before the timer", rec.moveX > 0);
+        assertTrue("moves as it leaves the circle", rec.moveX > 0);
         move(0, 160, 100, 32);
         lift(0, 300);
         assertEquals(0, count("button"));

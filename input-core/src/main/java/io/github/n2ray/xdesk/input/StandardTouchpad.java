@@ -8,7 +8,8 @@ package io.github.n2ray.xdesk.input;
  * <li>One finger moves the cursor, a tap clicks left. A tap then a drag is a click-and-drag.</li>
  * <li>Two fingers: a tap is a right click, a drag scrolls along its dominant axis. Three: a tap is a middle click, a
  * drag does nothing.</li>
- * <li>A touch is a tap until it has lasted DRAG_AFTER_MS or moved past the slop. A finger landing meanwhile restarts
+ * <li>A touch is a tap until it has lasted DRAG_AFTER_MS or left the slop circle round where it landed; the cursor stays
+ * put until then, and the travel so far goes out as one move. A finger landing meanwhile restarts
  * that, and raises the finger count of the gesture for good; lifting never lowers it. All fingers up end it.</li>
  * </ul>
  */
@@ -45,7 +46,7 @@ public final class StandardTouchpad {
     private State state = State.IDLE;
     /** Fingers down now, and the most the gesture has had (at most MAX_FINGERS). */
     private int fingers, count;
-    private float lastX, lastY, travelDp, sumX, sumY;
+    private float lastX, lastY, sumX, sumY;
 
     private final Runnable dragTimeout = new Runnable() {
         @Override public void run() { step(Event.DRAG_TIMEOUT, null); }
@@ -163,23 +164,19 @@ public final class StandardTouchpad {
     }
 
     private void undecided(Event e, Touches t) {
-        boolean followUp = state == State.FOLLOW_UP_UNDECIDED;
         switch (e) {
             case LAND:
                 // A finger more: the wait starts over, and this is no follow-up any longer
                 scheduler.cancel(dragTimeout);
                 scheduler.post(dragTimeout, DRAG_AFTER_MS);
                 count = Math.min(MAX_FINGERS, count + 1);
-                travelDp = 0;
                 sumX = sumY = 0;
                 enter(State.UNDECIDED);
                 break;
             case MOVE:
-                float[] d = delta(t, true);
-                travelDp += Math.abs(d[0]) + Math.abs(d[1]);
-                // Alone and not yet a follow-up the cursor follows at once, so a drag feels instant
-                if (count == 1 && !followUp) moveCursor(d);
-                if (travelDp >= tuning.slopDp) decideDrag();
+                delta(t, true);
+                // The cursor waits so that a tap lands where it was; leaving the slop circle round the landing point is a drag
+                if (Math.hypot(sumX, sumY) >= tuning.slopDp) decideDrag();
                 break;
             case DRAG_TIMEOUT:
                 decideDrag();
@@ -198,14 +195,16 @@ public final class StandardTouchpad {
     private void decideDrag() {
         scheduler.cancel(dragTimeout);
         if (count == 1) {
-            if (state == State.FOLLOW_UP_UNDECIDED) {
+            boolean followUp = state == State.FOLLOW_UP_UNDECIDED;
+            if (followUp) {
                 out.button(Input.LEFT, true);
                 out.feedback(Input.FEEDBACK_LONG_PRESS);
-                moveCursor(new float[]{sumX, sumY});
-                enter(State.BUTTON_DRAG);
-            } else {
-                enter(State.POINTER_DRAG);
             }
+            // The travel held back goes out as one move
+            move[0] = sumX;
+            move[1] = sumY;
+            moveCursor(move);
+            enter(followUp ? State.BUTTON_DRAG : State.POINTER_DRAG);
         } else if (count == 2) {
             out.scroll(Input.BEGIN, 0, 0);
             enter(State.SCROLL_UNLOCKED);
@@ -231,7 +230,6 @@ public final class StandardTouchpad {
 
     private void begin(Touches t) {
         count = 1;
-        travelDp = 0;
         sumX = sumY = 0;
         rest.clear();
         scheduler.post(dragTimeout, DRAG_AFTER_MS);
@@ -259,7 +257,7 @@ public final class StandardTouchpad {
 
     private final float[] move = new float[2];
 
-    /** The centroid's travel since the last event, in dp. Sums it up too when asked, for the drag decision. */
+    /** The centroid's travel since the last event, in dp. Sums it up too when asked: from the landing point, for the drag decision. */
     private float[] delta(Touches t, boolean sum) {
         float d = tuning.density, x = t.centroidX(), y = t.centroidY();
         move[0] = (x - lastX) / d;
