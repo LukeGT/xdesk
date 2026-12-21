@@ -1775,6 +1775,7 @@ public class XDeskActivity extends Activity {
         // Started from the desktop window, which is in front, so no background-start rule stands in the way. On the phone
         // by name: started from a window on another display, Android moves XDesk's task over to that one
         MainActivity.displayShown = id -> id != Display.DEFAULT_DISPLAY;
+        MainActivity.windowResumed = ExternalDisplayMode::watch;
         MainActivity.steppedAside = a -> {
             Intent self = new Intent(a, XDeskActivity.class);
             self.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_REORDER_TO_FRONT);
@@ -3614,6 +3615,21 @@ public class XDeskActivity extends Activity {
         return getString(R.string.xd_res_with_size, label, p.x, p.y);
     }
 
+    private String displayModeLabel(Display d) {
+        java.util.List<ExternalDisplayMode.Choice> choices = ExternalDisplayMode.choices(this, d);
+        return choices.get(ExternalDisplayMode.selected(this, d, choices)).label;
+    }
+
+    private void chooseDisplayMode(final Display d, final TextView value) {
+        final java.util.List<ExternalDisplayMode.Choice> choices = ExternalDisplayMode.choices(this, d);
+        String[] labels = new String[choices.size()];
+        for (int i = 0; i < labels.length; i++) labels[i] = choices.get(i).label;
+        ui().choice(getString(R.string.xd_display_mode), null, labels, ExternalDisplayMode.selected(this, d, choices), which -> {
+            ExternalDisplayMode.select(this, d, choices.get(which));
+            value.setText(displayModeLabel(d));
+        });
+    }
+
     private void chooseResolution(final TextView value) {
         final Display d = externalDisplay();
         // 1080p and 720p only where they are less than the screen has
@@ -4523,6 +4539,9 @@ public class XDeskActivity extends Activity {
             prefs.edit().putBoolean(PREF_EXTERNAL_DOCK, on).apply();
             updateExternalDock();
         });
+        final TextView[] modeValue = new TextView[1];
+        modeValue[0] = s.linkRow(allScreens, getString(R.string.xd_display_mode), getString(R.string.xd_display_mode_note),
+            displayModeLabel(screen), () -> chooseDisplayMode(screen, modeValue[0]));
         String cover = getString(Settings.canDrawOverlays(this) ? R.string.xd_cover_note : R.string.xd_cover_note_no_overlay);
         // Missing permission said in place: the feature stays on the page, greyed, with the orange line (PermInline)
         s.switchRow(allScreens, getString(R.string.xd_cover), cover, prefs.getBoolean(PREF_COVER, true),
