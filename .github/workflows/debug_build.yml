@@ -71,6 +71,7 @@ jobs:
         sh lorie-app/src/test/screenshare/run.sh
         sh lorie-app/src/test/audio/run.sh
         sh lorie-app/src/test/wireless/run.sh
+        sh lorie-app/src/test/displaymode/run.sh
     - name: Build
       run: ./gradlew :input-core:test :receiver:testDebugUnitTest assembleDebug
     - name: Store app-universal-debug

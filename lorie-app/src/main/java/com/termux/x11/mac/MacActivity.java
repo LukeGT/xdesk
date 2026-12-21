@@ -130,6 +130,7 @@ public final class MacActivity extends Activity implements MacClient.View, Surfa
 
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b);
+        com.termux.x11.ExternalDisplayMode.watch(this);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE | WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_FULLSCREEN | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
                 | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY | View.SYSTEM_UI_FLAG_LAYOUT_STABLE);

@@ -42,6 +42,7 @@ public class DashboardActivity extends Activity {
 
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b);
+        ExternalDisplayMode.watch(this);
         // On the phone it has no purpose. The system moves it there when the display goes away
         Display d = getDisplay();
         if (d == null || d.getDisplayId() == Display.DEFAULT_DISPLAY) {

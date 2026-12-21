@@ -209,6 +209,8 @@ public class MainActivity extends AppCompatActivity {
      */
     public static IntPredicate displayShown;
     public static java.util.function.Consumer<android.app.Activity> steppedAside;
+    /** Set by the host app: called each time the window is resumed, to let it ask for a display mode (ExternalDisplayMode). */
+    public static java.util.function.Consumer<android.app.Activity> windowResumed;
 
     /** Whether the window is resumed: a stopped one being moved between displays still reads its old display. */
     private boolean resumedHere;
@@ -1114,6 +1116,8 @@ public class MainActivity extends AppCompatActivity {
         // Brought forward on a display it is not meant for (the system moved it there, or the user opened it there)
         resumedHere = true;
         stepAsideLater();
+        if (windowResumed != null)
+            windowResumed.accept(this);
     }
 
     private void checkServerHeartbeat() {

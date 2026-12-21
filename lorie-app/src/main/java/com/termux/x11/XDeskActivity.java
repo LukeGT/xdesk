@@ -1499,6 +1499,42 @@ public class XDeskActivity extends Activity {
         @Override public void onOpenSettings() { showSettings(); }
     };
 
+    // A Bluetooth pad may first appear as a keyboard and acquire its joystick sources later.
+    // Android can move focus to our non-focusable phone window during the configuration change.
+    private static boolean physicalGamepad(InputDevice device) {
+        return device != null && !device.isVirtual() && !GamepadHid.NAME.equals(device.getName())
+                && (device.supportsSource(InputDevice.SOURCE_GAMEPAD)
+                    || device.supportsSource(InputDevice.SOURCE_JOYSTICK));
+    }
+
+    private boolean hasPhysicalGamepad() {
+        for (int id : inputs.getInputDeviceIds())
+            if (physicalGamepad(inputs.getInputDevice(id))) return true;
+        return false;
+    }
+
+    private boolean gameCanTakeFocus() {
+        return resumed && phonePassive && apps.isActive() && apps.hasDisplay();
+    }
+
+    private final java.util.Set<Integer> connectedPads = new java.util.HashSet<>();
+
+    private void gamepadChanged(int id, InputDevice device) {
+        if (!physicalGamepad(device)) {
+            connectedPads.remove(id);
+            return;
+        }
+        // Battery and layout changes on the same controller must not steal focus again.
+        if (!connectedPads.add(id) || !gameCanTakeFocus()) return;
+        apps.focusExternal();
+        ui.removeCallbacks(recheckGamepadFocus);
+        ui.postDelayed(recheckGamepadFocus, REFOCUS_AFTER_RESIZE_MS);
+    }
+
+    private final Runnable recheckGamepadFocus = () -> {
+        if (gameCanTakeFocus() && hasPhysicalGamepad()) apps.focusExternal();
+    };
+
     private final InputManager.InputDeviceListener deviceListener = new InputManager.InputDeviceListener() {
         @Override public void onInputDeviceAdded(int id) {
             InputDevice added = inputs.getInputDevice(id);
@@ -1510,12 +1546,14 @@ public class XDeskActivity extends Activity {
             applyDefaultPage();
             updateCapture();
             applyKeysButton();
+            gamepadChanged(id, added);
             // A keyboard came: whether the X side has an input method for it is asked again (xdesk status)
             InputDevice d = InputDevice.getDevice(id);
             if (session.isActive() && d != null && d.isExternal() && !d.isVirtual() && d.getKeyboardType() == InputDevice.KEYBOARD_TYPE_ALPHABETIC)
                 ui.post(syncTermux);
         }
         @Override public void onInputDeviceRemoved(int id) {
+            connectedPads.remove(id);
             // A key or button held on a keyboard or mouse that went away would stay down on the target (§2 cancel)
             // Exclusive capture releases only the removed keyboard's keys via CapturedKeys.
             if (capturedKeys == null) {
@@ -1531,7 +1569,9 @@ public class XDeskActivity extends Activity {
             applyDefaultPage();
             updateCapture();
         }
-        @Override public void onInputDeviceChanged(int id) { }
+        @Override public void onInputDeviceChanged(int id) {
+            gamepadChanged(id, inputs.getInputDevice(id));
+        }
     };
 
     private final Runnable connectTimeout = new Runnable() {
@@ -1735,6 +1775,7 @@ public class XDeskActivity extends Activity {
         // Started from the desktop window, which is in front, so no background-start rule stands in the way. On the phone
         // by name: started from a window on another display, Android moves XDesk's task over to that one
         MainActivity.displayShown = id -> id != Display.DEFAULT_DISPLAY;
+        MainActivity.windowResumed = ExternalDisplayMode::watch;
         MainActivity.steppedAside = a -> {
             Intent self = new Intent(a, XDeskActivity.class);
             self.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_REORDER_TO_FRONT);
@@ -1743,6 +1784,8 @@ public class XDeskActivity extends Activity {
             try { a.startActivity(self, o.toBundle()); } catch (RuntimeException ignored) { }
         };
         inputs.registerInputDeviceListener(deviceListener, ui);
+        for (int id : inputs.getInputDeviceIds())
+            if (physicalGamepad(inputs.getInputDevice(id))) connectedPads.add(id);
         tryStart();
         ensureDashboard();
         // Started from the running notification's action: the Launchpad, or the end (all fields are up by now)
@@ -1889,6 +1932,7 @@ public class XDeskActivity extends Activity {
 
     @Override protected void onPause() {
         resumed = false;
+        ui.removeCallbacks(recheckGamepadFocus);
         if (preview != null) preview.resume(false);
         // A timer left behind would dim the phone's window while another app is in front, and it would stay dim
         ui.removeCallbacks(dim);
@@ -3571,6 +3615,21 @@ public class XDeskActivity extends Activity {
         return getString(R.string.xd_res_with_size, label, p.x, p.y);
     }
 
+    private String displayModeLabel(Display d) {
+        java.util.List<ExternalDisplayMode.Choice> choices = ExternalDisplayMode.choices(this, d);
+        return choices.get(ExternalDisplayMode.selected(this, d, choices)).label;
+    }
+
+    private void chooseDisplayMode(final Display d, final TextView value) {
+        final java.util.List<ExternalDisplayMode.Choice> choices = ExternalDisplayMode.choices(this, d);
+        String[] labels = new String[choices.size()];
+        for (int i = 0; i < labels.length; i++) labels[i] = choices.get(i).label;
+        ui().choice(getString(R.string.xd_display_mode), null, labels, ExternalDisplayMode.selected(this, d, choices), which -> {
+            ExternalDisplayMode.select(this, d, choices.get(which));
+            value.setText(displayModeLabel(d));
+        });
+    }
+
     private void chooseResolution(final TextView value) {
         final Display d = externalDisplay();
         // 1080p and 720p only where they are less than the screen has
@@ -4480,6 +4539,9 @@ public class XDeskActivity extends Activity {
             prefs.edit().putBoolean(PREF_EXTERNAL_DOCK, on).apply();
             updateExternalDock();
         });
+        final TextView[] modeValue = new TextView[1];
+        modeValue[0] = s.linkRow(allScreens, getString(R.string.xd_display_mode), getString(R.string.xd_display_mode_note),
+            displayModeLabel(screen), () -> chooseDisplayMode(screen, modeValue[0]));
         String cover = getString(Settings.canDrawOverlays(this) ? R.string.xd_cover_note : R.string.xd_cover_note_no_overlay);
         // Missing permission said in place: the feature stays on the page, greyed, with the orange line (PermInline)
         s.switchRow(allScreens, getString(R.string.xd_cover), cover, prefs.getBoolean(PREF_COVER, true),
@@ -7292,7 +7354,9 @@ public class XDeskActivity extends Activity {
             @Override public void run() {
                 // A delayed launch callback can run after the user opened the pad. Bringing
                 // the phone to the front here also exits game passthrough via phoneTouched().
-                if (gamepadShown && apps.isActive() && apps.hasDisplay()) {
+                // Physical gamepads go straight to the focused window. Unlike captured keyboards,
+                // their first button cannot ask the injector to move focus back to the game.
+                if (apps.isActive() && apps.hasDisplay() && (gamepadShown || (phonePassive && hasPhysicalGamepad()))) {
                     if (resumed && phonePassive) refocusExternal();
                     return;
                 }

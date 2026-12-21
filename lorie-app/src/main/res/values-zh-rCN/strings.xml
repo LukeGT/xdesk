@@ -331,6 +331,11 @@
     <string name="xd_launcher_need_phone">先打开手机上的 XDesk</string>
     <string name="xd_external_dock">外接屏底部 Dock</string>
     <string name="xd_external_dock_note">光标停在底边时出现</string>
+    <string name="xd_display_mode">外接屏显示模式</string>
+    <string name="xd_display_mode_note">XDesk 向显示器请求的分辨率和刷新率，每台显示器分别记住</string>
+    <string name="xd_display_mode_auto">自动</string>
+    <string name="xd_display_mode_smooth">最流畅（最高分辨率）</string>
+    <string name="xd_display_mode_item">%1$d×%2$d @ %3$s Hz</string>
     <string name="xd_wireless">连接接收器</string>
     <string name="xd_wireless_note">通过 Wi-Fi 显示到另一台设备</string>
     <string name="xd_wireless_off">关</string>

@@ -288,6 +288,7 @@ public final class ScreenShareActivity extends Activity implements SurfaceHolder
 
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b);
+        com.termux.x11.ExternalDisplayMode.watch(this);
         hostId = getIntent().getStringExtra(EXTRA_HOST);
         ScreenShareSession s = ScreenShareSession.current();
         if (hostId == null || s == null || !s.host.id.equals(hostId) || !s.alive()) {

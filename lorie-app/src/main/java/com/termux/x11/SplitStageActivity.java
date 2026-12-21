@@ -127,6 +127,7 @@ public final class SplitStageActivity extends Activity {
 
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b);
+        ExternalDisplayMode.watch(this);
         // The system moves this window to the phone when the external display goes: there it has no purpose
         Display d = getDisplay();
         if (d == null || d.getDisplayId() == Display.DEFAULT_DISPLAY) {
