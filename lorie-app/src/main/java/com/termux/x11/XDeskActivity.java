@@ -4978,8 +4978,9 @@ public class XDeskActivity extends Activity {
         // The device of what is shown: a Linux program's environment, else the one whose desktop runs. Its own
         // keyboard choice, else the global setting (which keyModeFollows keeps in step)
         String key = contentKey;
-        return !dv.linuxPhoneIme(key != null ? dv.deviceOf(key) : dv.deviceOfSession(runningSession),
-            prefs.getBoolean(PREF_KEYS_VIA_IME, true));
+        String device = key != null ? dv.deviceOf(key)
+            : dv.deviceOfSession(XServers.isBuiltin(XServers.shown()) ? Devices.BUILTIN_SESSION : runningSession);
+        return !dv.linuxPhoneIme(device, prefs.getBoolean(PREF_KEYS_VIA_IME, true));
     }
 
     /** The target composes what a physical keyboard types: a Mac or the X side with its own input method. */
