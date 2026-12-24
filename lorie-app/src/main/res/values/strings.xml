@@ -436,6 +436,16 @@
     <string name="xd_accel_nu_note">1 is symmetric; lower climbs sooner</string>
     <string name="xd_accel_reset">Reset to defaults</string>
     <string name="xd_accel_invalid">The fastest gain must stay above the slowest</string>
+    <string name="xd_timing_section">Gesture timing</string>
+    <string name="xd_timing_drag_after">Drag after</string>
+    <string name="xd_timing_drag_after_note">A touch held this long, or moved out of the circle, is a drag instead of a tap</string>
+    <string name="xd_timing_follow_up">Tap then drag window</string>
+    <string name="xd_timing_follow_up_note">How soon after a tap a touch carries on as a drag</string>
+    <string name="xd_timing_slop">Tap circle</string>
+    <string name="xd_timing_slop_note">How far a finger may move and still be a tap</string>
+    <string name="xd_timing_invalid">That value is outside the allowed range</string>
+    <string name="xd_standard_pad">Standard touchpad gestures</string>
+    <string name="xd_standard_pad_note">Tap clicks, tap and drag drags, two fingers scroll or right click, three fingers middle click</string>
     <string name="xd_keys_via_ime">Keyboard through the phone\'s input method</string>
     <string name="xd_keys_via_ime_note">Type into Linux and Macs with the phone\'s input method</string>
     <string name="xd_ime_corrections">Input method corrections</string>
