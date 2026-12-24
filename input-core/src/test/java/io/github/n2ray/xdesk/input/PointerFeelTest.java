@@ -126,7 +126,7 @@ public class PointerFeelTest {
 
     @Test public void gainFollowsPace() {
         // 10 dp per event: gain 1.3 + 0.9 = 2.2, in pixels of a density 2 screen: 44 per event
-        assertEquals(88, slide(2, 1, 10, 2).moveX);
+        assertEquals(88, slide(2, 1, 10, 2).moveX, 3); // events 16 ms apart: pace is per 16.67 ms frame
     }
 
     @Test public void gainHasACeiling() {
@@ -135,7 +135,7 @@ public class PointerFeelTest {
     }
 
     @Test public void speedSettingMultiplies() {
-        assertEquals(176, slide(2, 2, 10, 2).moveX);
+        assertEquals(176, slide(2, 2, 10, 2).moveX, 6);
     }
 
     @Test public void scrollSpeedShortensTheStep() {
@@ -153,5 +153,37 @@ public class PointerFeelTest {
         int d = m.up(2, 60, -50, 110);
         assertEquals(MultiFinger.SWIPE_UP, MultiFinger.gesture(d));
         assertEquals(3, MultiFinger.fingers(d));
+    }
+
+    /** The same finger path (accelerating slide, dp over time) sampled at hz events a second; total cursor travel in px. */
+    private static int travel(int hz, float totalDp, double seconds) {
+        Tuning t = new Tuning();
+        FakeScheduler clock = new FakeScheduler();
+        Recorder rec = new Recorder();
+        Touchpad pad = new Touchpad(t, clock, rec);
+        Touches e = new Touches();
+        double stepMs = 1000.0 / hz;
+        int n = (int) Math.round(seconds * hz);
+        pad.onTouch(e.set(Touches.DOWN, 0, 0).pointer(0, 0, 0));
+        for (int k = 1; k <= n; k++) {
+            double u = (double) k / n;
+            pad.onTouch(e.set(Touches.MOVE, 0, Math.round(k * stepMs)).pointer(0, (float) (totalDp * u * u), 0));
+        }
+        pad.onTouch(e.set(Touches.UP, 0, Math.round(n * stepMs) + 5).pointer(0, totalDp, 0));
+        return rec.moveX;
+    }
+
+    @Test public void classicGainDoesNotDependOnEventRate() {
+        for (float dp : new float[]{30, 120, 400}) {
+            int at60 = travel(60, dp, 0.4), at240 = travel(240, dp, 0.4);
+            assertEquals("dp " + dp, at60, at240, at60 * 0.05 + 3);
+        }
+    }
+
+    @Test public void paceIsPerFrame() {
+        Tuning t = new Tuning();
+        assertEquals(10f, t.paceDp(10, 0), 0.001f);
+        assertEquals(10f, t.paceDp(10, 17), 0.3f);
+        assertEquals(10f, t.paceDp(2.5f, 4), 0.5f);
     }
 }
