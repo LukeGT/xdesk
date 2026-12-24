@@ -352,6 +352,11 @@
     <string name="xd_launcher_need_phone">Open XDesk on the phone first</string>
     <string name="xd_external_dock">Dock at the bottom of the display</string>
     <string name="xd_external_dock_note">Appears when the pointer rests on the bottom edge</string>
+    <string name="xd_display_mode">External display mode</string>
+    <string name="xd_display_mode_note">Size and refresh rate XDesk asks the monitor for, remembered for each monitor</string>
+    <string name="xd_display_mode_auto">Automatic</string>
+    <string name="xd_display_mode_smooth">Smoothest at highest resolution</string>
+    <string name="xd_display_mode_item">%1$d×%2$d @ %3$s Hz</string>
     <string name="xd_wireless">Connect to a receiver</string>
     <string name="xd_wireless_note">Show on another device over Wi-Fi</string>
     <string name="xd_wireless_off">Off</string>

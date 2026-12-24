@@ -425,7 +425,10 @@ final class ExternalDock implements AppSession.EdgeListener {
         p.alpha = 0f;
         fastMode = fastestMode(d);
         fast = false;
+        // The strip is the one window XDesk has on the display while Android apps are on it: it carries the mode setting
+        p.preferredDisplayModeId = ExternalDisplayMode.requested(context, d);
         stripParams = p;
+        ExternalDisplayMode.setDockRefresh(this::refreshMode);
         try {
             windows.addView(strip, p);
         } catch (RuntimeException e) {
@@ -471,13 +474,28 @@ final class ExternalDock implements AppSession.EdgeListener {
         if (on == fast || strip == null || stripParams == null || display == null) return;
         // Worked out again each time: the display may have changed its resolution since, and the old fastest mode
         // would switch it back
-        if (on && (fastMode = fastestMode(display)) == 0) return;
+        // A mode the user chose for this display stands: no faster one is asked for over it
+        if (on && (ExternalDisplayMode.requested(context, display) != 0 || (fastMode = fastestMode(display)) == 0)) return;
         fast = on;
-        stripParams.preferredDisplayModeId = on ? fastMode : 0;
+        stripParams.preferredDisplayModeId = on ? fastMode : ExternalDisplayMode.requested(context, display);
         try {
             windows.updateViewLayout(strip, stripParams);
         } catch (RuntimeException e) {
             Log.w(TAG, "dock edge: no refresh change", e);
+        }
+    }
+
+    /** The display mode setting or the display changed. */
+    private void refreshMode() {
+        if (strip == null || stripParams == null || display == null) return;
+        int id = ExternalDisplayMode.requested(context, display);
+        if (id == 0 && fast) id = fastMode;
+        if (stripParams.preferredDisplayModeId == id) return;
+        stripParams.preferredDisplayModeId = id;
+        try {
+            windows.updateViewLayout(strip, stripParams);
+        } catch (RuntimeException e) {
+            Log.w(TAG, "dock edge: no mode change", e);
         }
     }
 
@@ -564,6 +582,7 @@ final class ExternalDock implements AppSession.EdgeListener {
     }
 
     private void detach() {
+        ExternalDisplayMode.setDockRefresh(null);
         ui.removeCallbacksAndMessages(null);
         // The rest went with the tick: a dwell still marked as running kept the next one from starting (audit)
         dwellStart = 0;
