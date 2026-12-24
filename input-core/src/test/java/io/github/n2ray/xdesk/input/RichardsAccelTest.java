@@ -72,14 +72,14 @@ public class RichardsAccelTest {
     }
 
     @Test public void aRampGivesAboutTheSameSpeedAtAnyRate() {
-        // Speed rising 0 to 300 mm/s over 300 ms, the finger's travel being the integral
+        // Speed rising 0 to 320 mm/s over 320 ms (multiple of both 16 and 4 ms), travel being the integral
         float[] end = new float[2];
         long[] steps = {16, 4};
         for (int k = 0; k < 2; k++) {
             PointerSpeed s = new PointerSpeed();
             s.reset(0);
             float prev = 0;
-            for (long time = steps[k]; time <= 300; time += steps[k]) {
+            for (long time = steps[k]; time <= 320; time += steps[k]) {
                 float pos = 0.5f * 1000f * time / 1000f * time / 1000f;
                 s.add(time, (pos - prev) / MM, 0, MM);
                 prev = pos;
@@ -92,26 +92,31 @@ public class RichardsAccelTest {
     @Test public void smoothingSoftensAJitter() {
         PointerSpeed s = new PointerSpeed();
         s.reset(0);
-        // 100 mm/s with every other step 3 times as long a stride
-        for (int k = 1; k <= 20; k++) s.add(k * 8L, (k % 2 == 0 ? 1.5f : 0.1f) / MM, 0, MM);
-        assertEquals(100f, s.mmPerSecond(), 60f);
+        // 100 mm/s mean with every other step alternating 12.5 and 187.5 mm/s
+        for (int k = 1; k <= 40; k++) s.add(k * 8L, (k % 2 == 0 ? 1.5f : 0.1f) / MM, 0, MM);
         float v = s.mmPerSecond();
-        assertTrue(v > 20 && v < 200);
+        assertEquals(100f, v, 35f);
+        assertTrue("jitter not damped: " + v, v > 65 && v < 135);
     }
 
-    @Test public void smoothingTakesTheTimeConstant() {
+    @Test public void fastRampTracksWithLowLag() {
         PointerSpeed s = steady(0, 200, 4);
-        // A step to 200 mm/s: after one tau the average has made about 63% of the way
+        // A step to 200 mm/s: adaptive cutoff rises so it reaches >85% within 40 ms (much faster than MIN_CUTOFF_HZ alone)
         for (long time = 204; time <= 240; time += 4) s.add(time, 200 * 4 / 1000f / MM, 0, MM);
-        assertEquals(200 * 0.63f, s.mmPerSecond(), 8f);
+        assertTrue("expected low lag (>170), got " + s.mmPerSecond(), s.mmPerSecond() > 170f);
     }
 
-    @Test public void theFirstSampleAfterALandingIsTakenAsItIs() {
+    @Test public void firstSampleRampsFromZeroInsteadOfJumping() {
         PointerSpeed s = new PointerSpeed();
         s.reset(1000);
         assertEquals(0f, s.mmPerSecond(), 0);
+        // First sample at 80 mm/s is damped from 0 rather than adopted raw
         s.add(1016, 80 * 0.016f / MM, 0, MM);
-        assertEquals(80f, s.mmPerSecond(), 0.5f);
+        float first = s.mmPerSecond();
+        assertTrue("first sample should ramp from 0, got " + first, first > 0f && first < 70f);
+        // Continued steady motion converges cleanly to 80 mm/s
+        for (int k = 2; k <= 20; k++) s.add(1000 + 16L * k, 80 * 0.016f / MM, 0, MM);
+        assertEquals(80f, s.mmPerSecond(), 2f);
     }
 
     @Test public void eventsWithTheSameTimeHoldTheirTravelForTheNextSample() {
