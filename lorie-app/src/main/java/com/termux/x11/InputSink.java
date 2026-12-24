@@ -16,6 +16,8 @@ interface InputSink {
      */
     default boolean scrollFine(float dy, float dx, int phase) { return false; }
     void move(int dx, int dy);
+    /** A move that already has the touchpad's own gain: a target that accelerates pointer motion itself must not again. */
+    default void moveUnaccelerated(int dx, int dy) { move(dx, dy); }
     /** To this place on the display, 0 to 1 across and down. Only for pointers that know where they are, as a browser's. */
     default void moveToFraction(float x, float y) { }
     /**
