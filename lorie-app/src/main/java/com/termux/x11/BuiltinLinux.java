@@ -82,6 +82,7 @@ final class BuiltinLinux {
     private volatile State state;
     private volatile String progress, error;
     private volatile boolean busy;
+    private int sessionGen;
     /** Opens the desktop on the external screen once it runs (XDeskActivity sets it while it lives). */
     static volatile Runnable attachHook;
 
@@ -187,13 +188,16 @@ final class BuiltinLinux {
         synchronized (this) {
             if (busy) return false;
             busy = true;
+            sessionGen++;
         }
         error = null;
         return true;
     }
 
     private void end(State s) {
-        busy = false;
+        synchronized (this) {
+            busy = false;
+        }
         set(s, null);
     }
 
@@ -384,18 +388,22 @@ final class BuiltinLinux {
         set(State.STARTING, c.getString(R.string.xd_bl_starting_x));
         final boolean gpu = gpu();
         new Thread(() -> {
-            boolean ok = false;
+            Process session = null;
             try {
-                ok = startNow(gpu, measurePresent, appsOnly);
+                session = startNow(gpu, measurePresent, appsOnly);
             } catch (Throwable t) {
                 fail(c.getString(R.string.xd_bl_start_failed), t);
             }
-            if (!ok) {
+            if (session == null) {
                 stopNow();
                 end(State.STOPPED);
                 return;
             }
+            final int gen;
+            synchronized (this) { gen = sessionGen; }
+            final AudioSink sink = linuxAudio;
             end(State.RUNNING);
+            watchSession(session, sink, gen);
             desktopCheckedAt = 0;
             // The whole desktop was asked for while "apps only" started
             if (appsOnly && desktopWanted) showDesktop();
@@ -406,7 +414,7 @@ final class BuiltinLinux {
         }, "builtin-linux-start").start();
     }
 
-    private boolean startNow(boolean gpu, boolean measurePresent, boolean appsOnly) throws IOException, InterruptedException {
+    private Process startNow(boolean gpu, boolean measurePresent, boolean appsOnly) throws IOException, InterruptedException {
         try {
             c.startForegroundService(new Intent(c, LinuxService.class));
         } catch (RuntimeException e) {
@@ -457,11 +465,11 @@ final class BuiltinLinux {
         while (!socket.exists()) {
             if (!xp.isAlive()) {
                 fail(c.getString(R.string.xd_bl_x_failed, xp.exitValue()), null);
-                return false;
+                return null;
             }
             if (System.currentTimeMillis() > deadline) {
                 fail(c.getString(R.string.xd_bl_x_timeout), null);
-                return false;
+                return null;
             }
             Thread.sleep(200);
         }
@@ -480,19 +488,40 @@ final class BuiltinLinux {
         appendLog("starting the session (gpu " + gpu + ")");
         Process sp = s.start();
         if (pipewire) {
-            AudioSink sink = new AudioSink(new File(tmp, "runtime-xdesk/xdesk-audio.sock"), AudioRoute.get(c));
-            linuxAudio = sink;
-            new Thread(() -> {
-                try { sp.waitFor(); } catch (InterruptedException e) { Thread.currentThread().interrupt(); }
-                finally { sink.close(); }
-            }, "xdesk-linux-audio-session").start();
+            linuxAudio = new AudioSink(new File(tmp, "runtime-xdesk/xdesk-audio.sock"), AudioRoute.get(c));
         }
         Thread.sleep(1500);
         if (!sp.isAlive()) {
             fail(c.getString(R.string.xd_bl_session_failed, sp.exitValue()), null);
-            return false;
+            return null;
         }
-        return true;
+        return sp;
+    }
+
+    private void watchSession(Process sp, AudioSink sink, int gen) {
+        new Thread(() -> {
+            int code = -1;
+            boolean exited = false;
+            try {
+                code = sp.waitFor();
+                exited = true;
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            } finally {
+                if (sink != null) sink.close();
+            }
+            if (!exited) return;
+            synchronized (this) {
+                if (busy || gen != sessionGen) return;
+                busy = true;
+                sessionGen++;
+            }
+            error = null;
+            appendLog("session exited (" + code + "), stopping");
+            if (code == 0) userStopAt = android.os.SystemClock.elapsedRealtime();
+            set(State.STOPPING, null);
+            finishStop();
+        }, "builtin-linux-session").start();
     }
 
     /**
@@ -805,14 +834,16 @@ final class BuiltinLinux {
         userStopAt = android.os.SystemClock.elapsedRealtime();
         if (!begin()) return;
         set(State.STOPPING, null);
-        new Thread(() -> {
-            // With SSH access on, stopping the desktop leaves SSH running: the way in without a screen (owner,
-            // 23 November). Its own switch stops it; reset and remove stop everything
-            boolean keepSsh = sshEnabled() && sshRunning();
-            stopNow(keepSsh);
-            if (!keepSsh) c.stopService(new Intent(c, LinuxService.class));
-            end(installed() ? State.STOPPED : State.NOT_INSTALLED);
-        }, "builtin-linux-stop").start();
+        new Thread(this::finishStop, "builtin-linux-stop").start();
+    }
+
+    private void finishStop() {
+        // With SSH access on, stopping the desktop leaves SSH running: the way in without a screen (owner,
+        // 23 November). Its own switch stops it; reset and remove stop everything
+        boolean keepSsh = sshEnabled() && sshRunning();
+        stopNow(keepSsh);
+        if (!keepSsh) c.stopService(new Intent(c, LinuxService.class));
+        end(installed() ? State.STOPPED : State.NOT_INSTALLED);
     }
 
     /** Ends the session and the X server: every process of ours running Burrow or named as the X server. */
