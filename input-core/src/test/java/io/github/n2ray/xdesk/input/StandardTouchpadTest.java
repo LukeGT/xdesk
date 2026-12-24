@@ -89,24 +89,38 @@ public class StandardTouchpadTest {
         assertRaw("button 1 down", "button 1 up");
     }
 
-    @Test public void tapEmitsNoMotion() {
+    @Test public void tapWarpsBackToOriginBeforeClicking() {
         land(0, 100, 100, 0);
         move(0, 104, 103, 20);
+        // Immediate movement during UNDECIDED
+        assertTrue(rec.moveX > 0 && rec.moveY > 0);
+        int movesBeforeLift = count("move");
         lift(0, 60);
+        // Warp-back happened before button 1 down, leaving net displacement 0
+        assertEquals(movesBeforeLift + 1, count("move"));
+        assertEquals(0, rec.moveX);
+        assertEquals(0, rec.moveY);
+        assertEquals("button 1 down", rec.raw.get(rec.raw.size() - 1));
         clock.advance(1000);
-        assertRaw("button 1 down", "button 1 up");
+        assertEquals("button 1 up", rec.raw.get(rec.raw.size() - 1));
+        assertEquals(1, count("button 1 down"));
+        assertEquals(1, count("button 1 up"));
     }
 
-    @Test public void slopExitFlushesTheExactAccumulatedTravel() {
+    @Test public void oneFingerMoveEmitsImmediatelyWithNoCatchUpJumpOnSlopExit() {
         land(0, 100, 100, 0);
         move(0, 103, 100, 10);
-        move(0, 105, 104, 20);
-        assertEquals(0, count("move"));
-        move(0, 109, 104, 30);
         assertEquals(1, count("move"));
-        float gain = tuning.gain((float) Math.hypot(9, 4));
-        assertEquals((int) (9 * gain), rec.moveX);
-        assertEquals((int) (4 * gain), rec.moveY);
+        assertTrue(rec.moveX > 0);
+        move(0, 105, 104, 20);
+        assertEquals(2, count("move"));
+        int xBeforeExit = rec.moveX, yBeforeExit = rec.moveY;
+        // Leaves slop circle: only this step's move is emitted, no catch-up flush
+        move(0, 109, 104, 30);
+        assertEquals(3, count("move"));
+        float stepGain = tuning.gain(tuning.paceDp(4, 10));
+        assertEquals(xBeforeExit + (int) (4 * stepGain), rec.moveX, 1);
+        assertEquals(yBeforeExit, rec.moveY);
         assertEquals(0, count("button"));
     }
 
@@ -115,21 +129,42 @@ public class StandardTouchpadTest {
         move(0, 106, 100, 10);
         move(0, 100, 100, 20);
         move(0, 102, 100, 30);
-        assertEquals(0, count("move"));
         lift(0, 60);
-        assertRaw("button 1 down");
+        // Still a tap, with net cursor displacement warped back to 0
+        assertEquals(0, rec.moveX);
+        assertEquals(0, rec.moveY);
+        assertEquals("button 1 down", rec.raw.get(rec.raw.size() - 1));
+        assertEquals(1, count("button 1 down"));
     }
 
-    @Test public void timerExitFlushesTheTravelInsideTheCircle() {
+    @Test public void timerExitTransitionsToDragWithNoCatchUpJump() {
         land(0, 100, 100, 0);
         move(0, 103, 102, 20);
-        assertEquals(0, count("move"));
-        clock.advance(X + 1);
         assertEquals(1, count("move"));
-        float gain = tuning.gain((float) Math.hypot(3, 2));
-        assertEquals((int) (3 * gain), rec.moveX);
+        int xAtMove = rec.moveX, yAtMove = rec.moveY;
+        clock.advance(X + 1);
+        // Already at the right position: timer exit emits no extra move
+        assertEquals(1, count("move"));
+        assertEquals(xAtMove, rec.moveX);
+        assertEquals(yAtMove, rec.moveY);
         move(0, 113, 102, X + 20);
         assertEquals(2, count("move"));
+    }
+
+    @Test public void secondFingerLandingWhileUndecidedWarpsBackBeforeMulti() {
+        land(0, 100, 100, 0);
+        move(0, 104, 102, 10);
+        assertTrue(rec.moveX > 0 && rec.moveY > 0);
+        land(1, 200, 100, 20);
+        // Warped back to exact starting pixel before entering multi-finger
+        assertEquals(0, rec.moveX);
+        assertEquals(0, rec.moveY);
+        lift(0, 50);
+        lift(1, 60);
+        assertEquals(0, rec.moveX);
+        assertEquals(0, rec.moveY);
+        assertEquals(1, count("button 3 down"));
+        assertEquals(1, count("button 3 up"));
     }
 
     @Test public void dragDoesNotClick() {
@@ -240,11 +275,15 @@ public class StandardTouchpadTest {
         land(0, 100, 100, 0);
         lift(0, 50);
         land(0, 100, 100, 150);
+        // Slight finger jitter inside slop during FOLLOW_UP_UNDECIDED must not emit drag motion while button is down
+        move(0, 104, 102, 170);
+        assertEquals(0, count("move"));
         lift(0, 200);
         assertRaw("button 1 down", "button 1 up", "button 1 down");
         clock.advance(200 + Y);
         assertRaw("button 1 down", "button 1 up", "button 1 down", "button 1 up");
         assertEquals(0, rec.moveX);
+        assertEquals(0, rec.moveY);
     }
 
     @Test public void secondFingerOnAFollowUpReleasesTheButton() {

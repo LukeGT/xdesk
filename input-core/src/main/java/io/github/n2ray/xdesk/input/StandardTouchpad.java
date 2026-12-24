@@ -10,9 +10,11 @@ import io.github.n2ray.xdesk.input.GestureStats.Trigger;
  * <ul>
  * <li>One finger moves the cursor, a tap clicks left. A tap then a drag is a click-and-drag.</li>
  * <li>Two fingers: a tap is a right click. Three: a tap is a middle click. Four: a tap does nothing, as in Touchpad.</li>
- * <li>A touch is a tap until it has lasted dragAfterMs or left the slop circle round where it landed; the cursor stays
- * put until then, and the travel so far goes out as one move. A finger landing meanwhile restarts the wait, and raises
- * the finger count of the gesture for good; lifting never lowers it. All fingers up end it.</li>
+ * <li>A touch is a tap until it has lasted dragAfterMs or left the slop circle round where it landed. With one finger
+ * (button up), the cursor moves immediately on every sample and snaps back if the touch turns out to be a tap or a
+ * second finger lands. In a follow-up (button already down), motion waits until a drag is decided so double-taps do
+ * not drag. A finger landing meanwhile restarts the wait, and raises the finger count of the gesture for good; lifting
+ * never lowers it. All fingers up end it.</li>
  * <li>With two or more fingers everything but the taps is Touchpad's own: scroll with momentum, pinch, and the three-
  * and four-finger swipes. It takes the fingers over when the second lands, and tells what it decided.</li>
  * </ul>
@@ -70,6 +72,8 @@ public final class StandardTouchpad {
     private State state = State.IDLE;
     /** Fingers down now, and the most the gesture has had (at most MAX_FINGERS). */
     private int fingers, count;
+    /** Exact integer cursor pixels emitted while 1-finger UNDECIDED, so a tap or 2nd-finger land can warp back. */
+    private int emittedX, emittedY;
     private float lastX, lastY, sumX, sumY, originX, originY;
     /** Event time of the last step, and the time it took: the finger's pace, whatever the sampling rate. */
     private long lastT, stepMs;
@@ -130,6 +134,7 @@ public final class StandardTouchpad {
         if (e == Event.CANCEL) {
             scheduler.cancel(dragTimeout);
             scheduler.cancel(followUpTimeout);
+            if (state == State.UNDECIDED) warpBack();
             if (holdsButton(state)) out.button(Input.LEFT, false);
             if (state != State.IDLE && state != State.FOLLOW_UP_WAIT) {
                 stats.outcome = Outcome.CANCEL;
@@ -200,10 +205,11 @@ public final class StandardTouchpad {
     private void undecided(Event e, Touches t, long now) {
         switch (e) {
             case LAND:
-                // A finger more: the wait starts over. A follow-up gives its button up, Touchpad takes the fingers over
+                // A finger more: the wait starts over. A 1-finger move warps back; a follow-up gives its button up
                 scheduler.cancel(dragTimeout);
                 scheduler.post(dragTimeout, tuning.standard.dragAfterMs);
-                if (state == State.FOLLOW_UP_UNDECIDED) out.button(Input.LEFT, false);
+                if (state == State.UNDECIDED) warpBack();
+                else if (state == State.FOLLOW_UP_UNDECIDED) out.button(Input.LEFT, false);
                 boolean first = state != State.MULTI_UNDECIDED;
                 count = Math.min(MAX_FINGERS, count + 1);
                 sumX = sumY = 0;
@@ -211,8 +217,10 @@ public final class StandardTouchpad {
                 if (first) multiPad.beginMulti(t);
                 break;
             case MOVE:
-                delta(t, true);
-                // The cursor waits so that a tap lands where it was; leaving the slop circle round the landing point is a drag
+                float[] dp = delta(t, true);
+                // Move immediately with 1 finger (button up); hold back in FOLLOW_UP_UNDECIDED so double-taps don't drag
+                if (state == State.UNDECIDED) moveCursor(dp);
+                // Leaving the slop circle round the landing point decides a drag
                 if (Math.hypot(sumX, sumY) >= tuning.standard.slopDp) decideDrag(Trigger.SLOP, now);
                 break;
             case DRAG_TIMEOUT:
@@ -254,18 +262,33 @@ public final class StandardTouchpad {
             enter(State.MULTI);
             return;
         }
-        // The travel held back goes out as one move, with the button down already in a follow-up
-        flush[0] = sumX;
-        flush[1] = sumY;
-        // One move for the whole held-back travel: no interval to speak of
-        stepMs = 0;
-        moveCursor(flush);
         boolean followUp = state == State.FOLLOW_UP_UNDECIDED;
+        if (followUp) {
+            // The travel held back while the button was down goes out now
+            if (sumX != 0 || sumY != 0) {
+                flush[0] = sumX;
+                flush[1] = sumY;
+                stepMs = Math.max(1, now - firstTime);
+                moveCursor(flush);
+            }
+        } else {
+            // Cursor already tracked every move in UNDECIDED: continue smoothly with no catch-up jump
+            emittedX = emittedY = 0;
+        }
         stats.outcome = followUp ? Outcome.TAPDRAG : Outcome.DRAG;
         enter(followUp ? State.BUTTON_DRAG : State.POINTER_DRAG);
     }
 
     private final float[] flush = new float[2];
+
+    /** Undoes any pointer motion emitted while 1-finger UNDECIDED and clears sub-pixel rest. */
+    private void warpBack() {
+        if (emittedX != 0 || emittedY != 0) {
+            out.move(-emittedX, -emittedY);
+            emittedX = emittedY = 0;
+        }
+        rest.clear();
+    }
 
     /** Every finger is up before the drag decision. */
     private void tap(long now) {
@@ -281,6 +304,7 @@ public final class StandardTouchpad {
             finish(now);
             enter(State.IDLE);
         } else {
+            if (state == State.UNDECIDED) warpBack();
             // The previous tap's button comes up before this one's goes down
             if (state == State.FOLLOW_UP_UNDECIDED) out.button(Input.LEFT, false);
             out.feedback(Input.FEEDBACK_CLICK);
@@ -295,6 +319,7 @@ public final class StandardTouchpad {
 
     private void begin(Touches t) {
         count = 1;
+        emittedX = emittedY = 0;
         sumX = sumY = 0;
         rest.clear();
         firstTime = lastLandAt = t.time;
@@ -378,7 +403,10 @@ public final class StandardTouchpad {
     }
 
     private void moveCursor(float[] dp) {
-        motion.move(tuning, out, dp[0], dp[1], Math.max(1, stepMs), stepMs);
+        if (motion.move(tuning, out, dp[0], dp[1], Math.max(1, stepMs), stepMs) && state == State.UNDECIDED) {
+            emittedX += rest.dx;
+            emittedY += rest.dy;
+        }
     }
 
     // Stats

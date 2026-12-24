@@ -19,18 +19,27 @@ final class CursorMotion {
         trackingSpeed = 0;
     }
 
-    /** interval: ms since the previous move, at least 1. dtMs: the same without the floor, for the pace. */
-    void move(Tuning tuning, GestureOutput out, float dxDp, float dyDp, long interval, long dtMs) {
+    /**
+     * interval: ms since the previous move, at least 1. dtMs: the same without the floor, for the pace.
+     * Returns true when whole pixels were emitted to out (readable from rest.dx and rest.dy).
+     */
+    boolean move(Tuning tuning, GestureOutput out, float dxDp, float dyDp, long interval, long dtMs) {
         if (tuning.systemPointerAcceleration) {
             // Relative HID counts at constant gain; Android owns the HDMI pointer curve.
-            if (rest.add(dxDp * tuning.pointerSpeed, dyDp * tuning.pointerSpeed)) out.move(rest.dx, rest.dy);
-            return;
+            if (rest.add(dxDp * tuning.pointerSpeed, dyDp * tuning.pointerSpeed)) {
+                out.move(rest.dx, rest.dy);
+                return true;
+            }
+            return false;
         }
         if (tuning.macTracking) {
             float x = dxDp * tuning.physicalX, y = dyDp * tuning.physicalY;
             float gain = tuning.pointerSpeed * MacTracking.gain(Math.hypot(x, y) / interval);
-            if (rest.add(x * gain, y * gain)) out.move(rest.dx, rest.dy);
-            return;
+            if (rest.add(x * gain, y * gain)) {
+                out.move(rest.dx, rest.dy);
+                return true;
+            }
+            return false;
         }
         // The user choosing the smooth acceleration outranks the desktop pad curve
         if (tuning.desktopPad && !tuning.richards) {
@@ -45,11 +54,18 @@ final class CursorMotion {
             // Squaring the fast portion keeps the slope continuous at the start of a flick.
             float gain = tuning.pointerSpeed * (1f + 1.25f * trackingSpeed / (1f + trackingSpeed)
                     - 0.15f * fast * fast);
-            if (rest.add(dxDp * gain, dyDp * gain)) out.move(rest.dx, rest.dy);
-            return;
+            if (rest.add(dxDp * gain, dyDp * gain)) {
+                out.move(rest.dx, rest.dy);
+                return true;
+            }
+            return false;
         }
         float gain = speed.gain(tuning, tuning.paceDp((float) Math.hypot(dxDp, dyDp), dtMs), out), d = tuning.density;
         // Moves are in pixels of the touched screen, as the touchpad has always sent them
-        if (rest.add(dxDp * d * gain, dyDp * d * gain)) out.move(rest.dx, rest.dy);
+        if (rest.add(dxDp * d * gain, dyDp * d * gain)) {
+            out.move(rest.dx, rest.dy);
+            return true;
+        }
+        return false;
     }
 }
