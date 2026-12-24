@@ -2104,6 +2104,7 @@ public class XDeskActivity extends Activity {
         screens.setOnApplyWindowInsetsListener((v, w) -> {
             Insets i = w.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.ime());
             v.setPadding(i.left, i.top, i.right, i.bottom);
+            fitToKeyboard(w);
             return WindowInsets.CONSUMED;
         });
         runningScreen = buildRunningScreen();
@@ -2773,17 +2774,28 @@ public class XDeskActivity extends Activity {
         updateStatus();
     }
 
+    private boolean imeVisible;
+
     /** 键盘弹出：展开功能键。横屏高度很紧，再收起顶部一行。 */
     private void fitToKeyboard() {
-        WindowInsets w = screens.getRootWindowInsets();
+        fitToKeyboard(screens.getRootWindowInsets());
+    }
+
+    private void fitToKeyboard(WindowInsets w) {
+        boolean visible = w != null && w.isVisible(WindowInsets.Type.ime());
+        boolean wasVisible = imeVisible;
+        imeVisible = visible;
         // 实体键盘打字时输入法只露出一条候选栏，也算 IME 可见：那时顶部一行留着，否则收起后就一直回不来
-        boolean open = w != null && w.isVisible(WindowInsets.Type.ime())
+        boolean open = visible
             && w.getInsets(WindowInsets.Type.ime()).bottom >= getWindow().getDecorView().getHeight() * SOFT_KEYBOARD_PART;
         if (open != keyboardOpen) {
             keyboardOpen = open;
             softKeysAsked = false;
             syncKeyMode();
             applyKeysVisibility();
+        } else if (wasVisible && !visible && softKeysAsked) {
+            softKeysAsked = false;
+            syncKeyMode();
         }
         if (topBar == null) return;
         int topVisibility = open ? View.GONE : View.VISIBLE;
@@ -5333,6 +5345,8 @@ public class XDeskActivity extends Activity {
                 + sinkName(client) + ", bound " + sinkName(keysIn.boundTo())
                 + ", apps " + apps.isActive() + ", phoneForwards " + phoneForwards() + ", content " + contentKey);
         if (!forwarding) return releaseHeld(e);
+        if (softKeysAsked && !keyboardOpen && e.getAction() == KeyEvent.ACTION_DOWN && e.getScanCode() > 0)
+            softKeysAsked = false;
         syncKeyMode();
         // The Launchpad's search takes what the input method made of the key, text in the keyboard's layout: the
         // bridge goes on with it. (Keys that came straight here are keys to it, on a US layout.)
