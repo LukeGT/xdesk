@@ -872,6 +872,41 @@ final class SettingsUi {
     }
 
     /**
+     * A slider over min to max in steps, with the value written beside it. The value outside the range stays as it
+     * is until the slider is dragged.
+     */
+    void stepRow(LinearLayout card, String label, String description, float value, final float min, final float max,
+                 final float step, final String format, final java.util.function.Consumer<Float> onChange) {
+        LinearLayout box = new LinearLayout(c);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(dp(12), dp(8), dp(12), dp(4));
+        LinearLayout head = new LinearLayout(c);
+        head.setGravity(Gravity.CENTER_VERTICAL);
+        head.addView(labels(label, description), new LinearLayout.LayoutParams(0, -2, 1));
+        final TextView text = Style.label(c, String.format(java.util.Locale.ROOT, format, value), Style.TEXT_DIM, Style.TEXT_SMALL + 2);
+        head.addView(text);
+        box.addView(head);
+        SeekBar bar = new SeekBar(c);
+        final int steps = Math.round((max - min) / step);
+        bar.setMax(steps);
+        bar.setProgress(Math.max(0, Math.min(steps, Math.round((value - min) / step))));
+        bar.setProgressTintList(ColorStateList.valueOf(Style.ACCENT));
+        bar.setThumbTintList(ColorStateList.valueOf(Style.ACCENT));
+        bar.setProgressBackgroundTintList(ColorStateList.valueOf(Style.SURFACE_RAISED));
+        bar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            @Override public void onProgressChanged(SeekBar s, int p, boolean user) {
+                float v = min + p * step;
+                text.setText(String.format(java.util.Locale.ROOT, format, v));
+                if (user) onChange.accept(v);
+            }
+            @Override public void onStartTrackingTouch(SeekBar s) { }
+            @Override public void onStopTrackingTouch(SeekBar s) { }
+        });
+        box.addView(bar, new LinearLayout.LayoutParams(-1, dp(Style.TARGET - 8)));
+        card.addView(box, new LinearLayout.LayoutParams(-1, -2));
+    }
+
+    /**
      * 名称和紧凑的数字框，确认时才生效，每次改动应用都要重新布局。
      *
      * @param value 现在的值，0 表示没有

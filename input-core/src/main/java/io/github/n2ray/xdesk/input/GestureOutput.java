@@ -25,6 +25,9 @@ public abstract class GestureOutput {
      */
     public void scroll(int phase, float dx, float dy) { }
 
+    /** Debug: the finger speed in mm/s and the gain it gives, now and then while moving. */
+    public void accel(float mmPerSecond, float gain) { }
+
     /** Input.BACK and the other semantic actions. */
     public void action(int action, int arg) { }
 

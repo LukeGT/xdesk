@@ -50,6 +50,7 @@ public final class Touchpad {
     private final ScrollMomentum momentum = new ScrollMomentum();
     private final Velocity velocity = new Velocity();
     private final PointerRest rest = new PointerRest();
+    private final PointerSpeed speed = new PointerSpeed();
     private final float[] travel2 = new float[2];
 
     private int state = IDLE;
@@ -219,6 +220,7 @@ public final class Touchpad {
         lastY = t.centroidY();
         lastT = t.time;
         rebase = false;
+        speed.reset(t.time);
     }
 
     private void onMove(Touches t) {
@@ -234,6 +236,7 @@ public final class Touchpad {
         long dtMs = t.time - lastT;
         lastT = t.time;
         float step = Math.abs(dx) + Math.abs(dy);
+        speed.add(t.time, dx, dy, tuning.mmPerDp);
         long interval = Math.max(1, t.time - previousMoveAt);
         previousMoveAt = t.time;
         if (tuning.desktopPad && state == ONE)
@@ -325,7 +328,8 @@ public final class Touchpad {
             if (rest.add(x * gain, y * gain)) out.move(rest.dx, rest.dy);
             return;
         }
-        if (tuning.desktopPad) {
+        // The user choosing the smooth acceleration outranks the desktop pad curve
+        if (tuning.desktopPad && !tuning.richards) {
             // Gain in output counts per dp. Slow corrections stay precise on high-density phones.
             float speed = (float) Math.hypot(dxDp, dyDp) / interval;
             // Filter only the gain, so the pointer still responds to each movement immediately.
@@ -340,7 +344,7 @@ public final class Touchpad {
             if (rest.add(dxDp * gain, dyDp * gain)) out.move(rest.dx, rest.dy);
             return;
         }
-        float gain = tuning.gain(tuning.paceDp((float) Math.hypot(dxDp, dyDp), dtMs)), d = tuning.density;
+        float gain = speed.gain(tuning, tuning.paceDp((float) Math.hypot(dxDp, dyDp), dtMs), out), d = tuning.density;
         // Moves are in pixels of the touched screen, as the touchpad has always sent them
         if (rest.add(dxDp * d * gain, dyDp * d * gain)) out.move(rest.dx, rest.dy);
     }

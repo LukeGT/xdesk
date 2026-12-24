@@ -14,6 +14,10 @@ public final class Tuning {
     /** Finger travel for one wheel step at scroll speed 1. */
     public static final float SCROLL_STEP_DP = 28;
     public static final float SLOP_DP = 8;
+    /** The smooth acceleration, a Richards curve of finger speed (mm/s): the gain runs from G_MIN to G_MAX, halfway-ish at VC, as steep as K, skewed by NU (1 is a plain logistic). */
+    public static final float G_MIN = 0.40f, G_MAX = 3.20f, VC_MM_S = 60, K_PER_MM_S = 0.030f, NU = 0.40f;
+    /** Android's dp is 1/160 inch: 25.4 / 160 mm. Nominal, a screen's real size differs; the app sets the physical value where the system knows it. */
+    public static final float NOMINAL_MM_PER_DP = 25.4f / 160;
 
     /** Pixels per dp of the touched screen. */
     public float density = 1;
@@ -34,6 +38,11 @@ public final class Tuning {
     public float scrollStepDp = SCROLL_STEP_DP;
     /** Content follows the fingers (§3.1). Off is the old wheel direction. */
     public boolean naturalScroll = true;
+    /** The Richards curve instead of BASE_GAIN, ACCEL_PER_DP and MAX_GAIN. */
+    public boolean richards;
+    /** The curve's parameters, which the settings change at run time. */
+    public RichardsCurve curve = RichardsCurve.DEFAULT;
+    public float mmPerDp = NOMINAL_MM_PER_DP;
 
     /** 1 is the default. The finger travels the same distance, each step is shorter. */
     public void setScrollSpeed(float speed) {

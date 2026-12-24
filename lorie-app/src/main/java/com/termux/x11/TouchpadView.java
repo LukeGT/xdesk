@@ -3,12 +3,14 @@ package com.termux.x11;
 import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.Paint;
+import android.util.Log;
 import android.view.HapticFeedbackConstants;
 import android.view.MotionEvent;
 import android.view.View;
 import com.termux.x11.app.R;
 import io.github.n2ray.xdesk.input.GestureOutput;
 import io.github.n2ray.xdesk.input.Input;
+import io.github.n2ray.xdesk.input.RichardsCurve;
 import io.github.n2ray.xdesk.input.Touches;
 import io.github.n2ray.xdesk.input.Touchpad;
 import io.github.n2ray.xdesk.input.Tuning;
@@ -50,6 +52,7 @@ final class TouchpadView extends View {
             @Override public void scroll(int phase, float dx, float dy) { output.scroll(phase, dx, dy); }
             @Override public void action(int a, int arg) { output.action(a, arg); }
             @Override public void feedback(int kind) { haptic(TouchpadView.this, kind); }
+            @Override public void accel(float v, float g) { Log.i("XDeskAccel", String.format(java.util.Locale.ROOT, "v_mm_s=%.0f gain=%.2f %s", v, g, tuning.curve)); }
         });
         setBackground(new PadBackground(c, 16));
         hint.setColor(Style.TEXT_DIM);
@@ -82,6 +85,16 @@ final class TouchpadView extends View {
     /** 1 = 默认灵敏度。 */
     void setSpeed(float s) {
         tuning.pointerSpeed = s;
+    }
+
+    /** The smooth (Richards) pointer acceleration instead of the old gain. */
+    void setSmoothAccel(boolean on) {
+        tuning.richards = on;
+    }
+
+    /** The smooth acceleration's parameters, at once. */
+    void setCurve(RichardsCurve curve) {
+        tuning.curve = curve;
     }
 
     /** 自然滚动（内容跟着手指走），所有设备共用一个设置。 */
